@@ -13,13 +13,13 @@ PrivateURL = "http://10.200.31.36:8545"
 GRPCURL = "10.200.31.36:8552" # host:port, no http://
 PublicHostName = "bsc-testnet-elbrus.bnbchain.org"
 PayAccountMode = "privateKey"
-PrivateKey = "b1fed931ad50...34796ddbee68a53cf"
+PrivateKey = "..."
 
 [[Validators]]
 PrivateURL = "http://10.200.33.92:8545"
 PublicHostName = "bsc-testnet-ararat.bnbchain.org"
 PayAccountMode = "privateKey"
-PrivateKey = "ce3f1b757384...755f66f647503"
+PrivateKey = "..."
 
 [[Builders]]
 Address = "0x980A75eCd1309eA12fa2ED87A8744fBfc9b863D5" # The address of the builder.
