@@ -54,6 +54,9 @@ PublicHostName = "bsc-trustwallet"
 PayAccountMode = "privateKey" # The unlock mode of the pay account.
 PrivateKey = "59ba8068eb...d306e1bd603fdb8c8da10e8" # The private key of the pay account.
 
+[Registry]
+Enabled = false # Use the static builder list below.
+
 [[Builders]]
 Address = "0x45EbEBe8...664D59c12" # The address of the builder.
 URL = "http://bsc-builder-1" # The public URL of the builder.
@@ -64,11 +67,12 @@ URL = "http://bsc-builder-2"
 
 ```
 
-# On-chain builder registry (optional)
+# On-chain builder registry
 
-Instead of maintaining `[[Builders]]` by hand, the sentry can synchronize its allowlist from the
-BuilderKeyRegistry contract published by the Good Will Alliance
-(`good-will-alliance/contracts/builder-key-registry`). Enable it with a `[Registry]` section:
+By default, the sentry synchronizes its allowlist from the Good Will Alliance BuilderKeyRegistry.
+Set `Registry.ContractAddress` to the registry proxy on your network and configure at least one
+`Validators.PrivateURL`. When upgrading a deployment that uses static `[[Builders]]`, set
+`Enabled = false` under `[Registry]` to keep using that list.
 
 ```toml
 [Registry]

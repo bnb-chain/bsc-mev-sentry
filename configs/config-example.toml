@@ -30,12 +30,12 @@ URL = "http://bsc-builder-1" # The public URL of the builder.
 Address = "0x980A75eCd1309eA12fa2ED87A8744fBfc9b863D5"
 URL = "http://bsc-builder-2"
 
-# Optional: keep the allowlist in sync with the on-chain BuilderKeyRegistry.
+# The sentry synchronizes the allowlist from the on-chain BuilderKeyRegistry by default.
 # Effective allowlist = registry set ∪ ExtraBuilders. Service ports open after the first
 # non-empty on-chain read. After startup, an empty list admits only ExtraBuilders. Failed reads preserve the allowlist.
 [Registry]
-Enabled = false
-ContractAddress = "0x0000000000000000000000000000000000000000" # BuilderKeyRegistry proxy on this network.
+Enabled = true # Set to false to use the static Builders list above.
+ContractAddress = "0x0000000000000000000000000000000000000000" # Replace with the deployed registry proxy before starting in registry mode.
 # defaultMaxKeys() must be nonzero at the same finalized block; the implementation address is rejected.
 # Each poll tries Validators.PrivateURL in order, starting with the first validator.
 # All sources must be on the same chain. Each source attempt has a 10-second timeout.

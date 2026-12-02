@@ -94,6 +94,7 @@ type LogConfig struct {
 }
 
 var defaultConfig = Config{
+	Registry: registry.Config{Enabled: true},
 	Debug: DebugConfig{
 		ListenAddr: ":6060",
 	},
