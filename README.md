@@ -38,7 +38,7 @@ RPCTimeout = "10s" # Total RPC timeout. gRPC uses 10s when omitted.
 PrivateURL = "https://bsc-fuji" # The private rpc url of the validator, it can only been accessed in the local network.
 PublicHostName = "bsc-fuji" # The domain name of the validator, if a request's HOST info is same with this, it will be forwarded to the validator.
 PayAccountMode = "privateKey" # The unlock mode of the pay bid account.
-PrivateKey = "59ba8068eb256d520...2bd306e1bd603fdb8c8da10e8" # The private key of the pay bid account.
+PrivateKey = "..." # The private key of the pay bid account.
 
 [[Validators]]
 PrivateURL = "https://bsc-mathwallet"
@@ -52,7 +52,7 @@ PayAccountAddress = "0x12c86Bf9...845B98F23" # The address of the pay bid accoun
 PrivateURL = "https://bsc-trustwallet"
 PublicHostName = "bsc-trustwallet"
 PayAccountMode = "privateKey" # The unlock mode of the pay account.
-PrivateKey = "59ba8068eb...d306e1bd603fdb8c8da10e8" # The private key of the pay account.
+PrivateKey = "..." # The private key of the pay account.
 
 [[Builders]]
 Address = "0x45EbEBe8...664D59c12" # The address of the builder.
