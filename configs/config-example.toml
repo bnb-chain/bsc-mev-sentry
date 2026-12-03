@@ -21,6 +21,7 @@ PublicHostName = "bsc-testnet-ararat.bnbchain.org"
 PayAccountMode = "privateKey"
 PrivateKey = "..."
 
+# Static builder allowlist. Ignored when [Registry] is enabled.
 [[Builders]]
 Address = "0x980A75eCd1309eA12fa2ED87A8744fBfc9b863D5" # The address of the builder.
 URL = "http://bsc-builder-1" # The public URL of the builder.
@@ -28,3 +29,16 @@ URL = "http://bsc-builder-1" # The public URL of the builder.
 [[Builders]]
 Address = "0x980A75eCd1309eA12fa2ED87A8744fBfc9b863D5"
 URL = "http://bsc-builder-2"
+
+# The sentry synchronizes the allowlist from the on-chain BuilderKeyRegistry by default.
+# Effective allowlist = registry set ∪ ExtraBuilders. Service ports open after the first
+# non-empty on-chain read. After startup, an empty list admits only ExtraBuilders. Failed reads preserve the allowlist.
+[Registry]
+Enabled = true # Set to false to use the static Builders list above.
+ContractAddress = "0x0000000000000000000000000000000000000000" # Replace with the deployed registry proxy before starting in registry mode.
+PollInterval = "10m" # Minimum polling interval: 10s.
+
+# Always accepted in addition to the registry set (e.g. a validator's own builder).
+# [[Registry.ExtraBuilders]]
+# Address = "0x..."
+# URL = "http://my-builder"
