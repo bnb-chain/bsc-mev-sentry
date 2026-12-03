@@ -58,8 +58,8 @@ func (c *Config) pollInterval() time.Duration {
 	if c.PollInterval <= 0 {
 		return DefaultPollInterval
 	}
-	return max(time.Duration(c.PollInterval), 2*time.Second)
+	return max(time.Duration(c.PollInterval), 10*time.Second)
 }
 
-// EffectivePollInterval applies the default and two-second minimum for regular polls.
+// EffectivePollInterval applies the default and ten-second minimum for regular polls.
 func (c *Config) EffectivePollInterval() time.Duration { return c.pollInterval() }
