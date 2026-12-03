@@ -39,7 +39,7 @@ ContractAddress = "0x0000000000000000000000000000000000000000" # Replace with th
 # defaultMaxKeys() must be nonzero at the same finalized block; the implementation address is rejected.
 # Each poll tries Validators.PrivateURL in order, starting with the first validator.
 # All sources must be on the same chain. Each source attempt has a 10-second timeout.
-PollInterval = "10m" # After startup. Empty registry at startup: 3s. Failed reads: 2s backoff up to 1m.
+PollInterval = "10m" # Regular polling: minimum 2s. Empty registry at startup: 3s. Failed reads: 2s backoff up to 1m.
 
 # Always accepted in addition to the registry set (e.g. a validator's own builder).
 # [[Registry.ExtraBuilders]]

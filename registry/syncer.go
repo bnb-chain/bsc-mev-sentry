@@ -54,6 +54,9 @@ func NewSyncer(cfg *Config, reader Reader, builders *service.BuilderSet, status 
 		status:   status,
 		ready:    make(chan struct{}),
 	}
+	if configured := time.Duration(cfg.PollInterval); configured > 0 && configured < s.interval {
+		log.Warnw("registry PollInterval below minimum", "configured", configured.String(), "effective", s.interval.String())
+	}
 	s.retry = s.minRetry()
 	return s
 }

@@ -102,9 +102,9 @@ Behavior:
 - Effective allowlist = registry set ∪ `ExtraBuilders`.
 - Reads take `getBuilders()` at the finalized block, so an applied change is never rolled back by a
   reorg. If the set changed it is swapped in atomically; requests never see a half-updated allowlist.
-- Poll schedule: every `PollInterval` (default 10 minutes) after startup; every
+- Poll schedule: every `PollInterval` (default 10 minutes, minimum 2 seconds) after startup; every
   3 seconds when waiting for the first non-empty list; after a failed read, including the first one, retry from 2 seconds
-  with exponential backoff up to 1 minute. Neither shorter interval exceeds `PollInterval`.
+  with exponential backoff up to 1 minute. Positive `PollInterval` values below 2 seconds produce a startup warning and use 2 seconds.
 - If all sources fail, the current allowlist stays in place and a warning is logged.
   An address returning no data fails with `no_code_at_address`; an invalid or zero
   `defaultMaxKeys()` result fails with `not_a_registry`. Neither changes the current state

@@ -361,14 +361,12 @@ func TestSyncer_NextDelay(t *testing.T) {
 
 	require.Equal(t, EmptyPollInterval, s.nextDelay(ResultEmpty))
 
-	short, _, _ := newSyncer(&fakeReader{}, Config{PollInterval: service.Duration(5 * time.Second)}, nil)
+	short, _, _ := newSyncer(&fakeReader{}, Config{PollInterval: service.Duration(250 * time.Millisecond)}, nil)
 	require.Equal(t, 2*time.Second, short.nextDelay(ResultError))
-	require.Equal(t, 4*time.Second, short.nextDelay(ResultError))
-	require.Equal(t, 5*time.Second, short.nextDelay(ResultError), "retries never wait longer than PollInterval")
-	require.Equal(t, 3*time.Second, short.nextDelay(ResultEmpty))
+	require.Equal(t, 2*time.Second, short.nextDelay(ResultError), "retries are capped at the effective interval")
+	require.Equal(t, 2*time.Second, short.nextDelay(ResultEmpty))
 
-	tiny, _, _ := newSyncer(&fakeReader{}, Config{PollInterval: service.Duration(time.Second)}, nil)
-	require.Equal(t, time.Second, tiny.nextDelay(ResultEmpty), "empty polling never waits longer than PollInterval")
+	require.Equal(t, 2*time.Second, short.nextDelay(ResultApplied))
 }
 
 func TestSyncer_UnchangedFingerprintDoesNotRebuild(t *testing.T) {
@@ -429,4 +427,8 @@ func TestConfig_Validate(t *testing.T) {
 	require.NoError(t, c.Validate())
 
 	require.Equal(t, DefaultPollInterval, (&Config{}).EffectivePollInterval())
+	for _, interval := range []time.Duration{2 * time.Second, 5 * time.Second} {
+		c.PollInterval = service.Duration(interval)
+		require.Equal(t, interval, c.EffectivePollInterval())
+	}
 }
