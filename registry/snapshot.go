@@ -2,6 +2,7 @@ package registry
 
 import (
 	"bytes"
+	"net/url"
 	"sort"
 	"time"
 
@@ -55,7 +56,12 @@ func Fingerprint(builders []Builder) common.Hash {
 func Merge(base []Builder, extra []node.BuilderConfig) []node.BuilderConfig {
 	out := make(map[common.Address]node.BuilderConfig, len(base)+len(extra))
 	for _, b := range base {
-		out[b.Addr] = node.BuilderConfig{Address: b.Addr, URL: b.URL}
+		cfg := node.BuilderConfig{Address: b.Addr}
+		// A registry entry grants admission even if its report URL is unusable.
+		if u, err := url.Parse(b.URL); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" {
+			cfg.URL = b.URL
+		}
+		out[b.Addr] = cfg
 	}
 	for _, e := range extra {
 		if _, exists := out[e.Address]; exists {

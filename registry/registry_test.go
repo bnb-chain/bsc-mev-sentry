@@ -49,21 +49,32 @@ func TestFingerprint_OrderIndependentAndContentSensitive(t *testing.T) {
 }
 
 func TestMerge_ExtraBuildersPreserveRegistryEntries(t *testing.T) {
-	base := []Builder{b(a1, "r1", "n"), b(a2, "r2", "n"), b(a3, "r3", "n")}
+	base := []Builder{
+		b(a1, "http://r1.example", "n"),
+		b(a2, "https://r2.example/report", "n"),
+		b(a3, "ws://r3.example", "n"),
+	}
 	extra := []node.BuilderConfig{
-		{Address: a4, URL: "x4"}, // new: added
-		{Address: a1, URL: "x1"}, // already in registry: registry URL wins
-		{Address: a3, URL: "x3"}, // overlapping key: registry URL wins
+		{Address: a4, URL: "x4"},
+		{Address: a1, URL: "x1"},
+		{Address: a3, URL: "https://local.example"},
 	}
 
 	got := Merge(base, extra)
 
 	require.Equal(t, []node.BuilderConfig{
-		{Address: a1, URL: "r1"},
-		{Address: a2, URL: "r2"},
-		{Address: a3, URL: "r3"},
+		{Address: a1, URL: "http://r1.example"},
+		{Address: a2, URL: "https://r2.example/report"},
+		{Address: a3},
 		{Address: a4, URL: "x4"},
 	}, got)
+}
+
+func TestMerge_InvalidReportURLKeepsBuilder(t *testing.T) {
+	for _, endpoint := range []string{"", "/builder.ipc", "https:///report", "https://%zz"} {
+		got := Merge([]Builder{b(a1, endpoint, "builder")}, nil)
+		require.Equal(t, []node.BuilderConfig{{Address: a1}}, got, "endpoint %q", endpoint)
+	}
 }
 
 func TestMerge_EmptyInputs(t *testing.T) {
@@ -436,8 +447,8 @@ func TestSyncer_AddsExtraBuilders(t *testing.T) {
 
 func TestSyncer_ChangeReplacesOnlyChangedBuilders(t *testing.T) {
 	reader := &fakeReader{snaps: []*Snapshot{
-		snapOf(1, b(a1, "u1", "n"), b(a2, "u2", "n")),
-		snapOf(2, b(a1, "u1", "n"), b(a2, "u2-new", "n"), b(a3, "u3", "n")),
+		snapOf(1, b(a1, "https://one.example", "n"), b(a2, "https://two.example", "n")),
+		snapOf(2, b(a1, "https://one.example", "n"), b(a2, "https://two.example/new", "n"), b(a3, "", "n")),
 	}}
 	s, set, _ := newSyncer(reader, Config{}, nil)
 
