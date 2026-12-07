@@ -304,6 +304,45 @@ func TestSyncer_ErrorKeepsPreviousSet(t *testing.T) {
 	require.Equal(t, "registry", state.Snapshot().Source)
 }
 
+func TestSyncer_RejectsInconsistentFinalizedSnapshots(t *testing.T) {
+	ctx := context.Background()
+	registered := snapOf(190, b(a1, "u1", "builder"))
+	revoked := snapOf(200)
+	revoked.BlockHash = common.HexToHash("0x200a")
+	conflicting := snapOf(200, registered.Builders...)
+	conflicting.BlockHash = common.HexToHash("0x200b")
+	next := snapOf(201, b(a2, "u2", "builder"))
+
+	for _, tc := range []struct {
+		name string
+		snap *Snapshot
+	}{
+		{"older block", registered},
+		{"older block with unchanged list", snapOf(199)},
+		{"same height with different hash", conflicting},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reader := &fakeReader{snaps: []*Snapshot{registered, revoked, tc.snap, revoked, next}}
+			s, set, state := newSyncer(reader, Config{}, nil)
+			require.Equal(t, ResultApplied, s.SyncOnce(ctx))
+			require.Equal(t, ResultApplied, s.SyncOnce(ctx))
+
+			require.Equal(t, ResultError, s.SyncOnce(ctx))
+			require.False(t, set.Allowed(a1))
+			require.Same(t, revoked, s.last)
+			status := state.Snapshot()
+			require.Equal(t, revoked.BlockNumber, status.BlockNumber)
+			require.Equal(t, revoked.BlockHash, status.BlockHash)
+			require.Equal(t, "inconsistent_finalized_snapshot", status.LastError)
+
+			require.Equal(t, ResultUnchanged, s.SyncOnce(ctx))
+			require.Equal(t, ResultApplied, s.SyncOnce(ctx))
+			require.True(t, set.Allowed(a2))
+			require.Empty(t, state.Snapshot().LastError)
+		})
+	}
+}
+
 func TestSyncer_WaitsForNonEmptyRegistryThenAppliesEmptyList(t *testing.T) {
 	ctx := context.Background()
 	cfg := Config{ExtraBuilders: []node.BuilderConfig{{Address: a3, URL: "mine"}}}

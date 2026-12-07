@@ -22,11 +22,11 @@ const (
 	ResultApplied   Result = "applied"   // registry changed; allowlist replaced
 	ResultUnchanged Result = "unchanged" // same fingerprint as last time
 	ResultEmpty     Result = "empty"     // waiting for the first non-empty snapshot
-	ResultError     Result = "error"     // read failed; previous allowlist kept
+	ResultError     Result = "error"     // sync failed; previous allowlist kept
 )
 
-// Syncer periodically reads the registry and pushes the merged allowlist to the
-// sentry. After the first non-empty snapshot, every successful read is authoritative.
+// Syncer publishes finalized registry snapshots in block order. After the
+// first non-empty snapshot, it also applies empty snapshots.
 type Syncer struct {
 	reader   Reader
 	interval time.Duration
@@ -111,6 +111,18 @@ func (s *Syncer) SyncOnce(ctx context.Context) Result {
 		log.Warnw("empty builder registry; waiting for a non-empty snapshot", "block", snap.BlockNumber, "contract", s.contract)
 		s.status.RecordError("empty_registry")
 		return s.record(ResultEmpty)
+	}
+
+	if last := s.last; last != nil {
+		older := snap.BlockNumber < last.BlockNumber
+		conflicting := snap.BlockNumber == last.BlockNumber && snap.BlockHash != last.BlockHash
+		if older || conflicting {
+			log.Warnw("rejecting inconsistent finalized registry snapshot",
+				"block", snap.BlockNumber, "hash", snap.BlockHash,
+				"lastBlock", last.BlockNumber, "lastHash", last.BlockHash)
+			s.status.RecordError("inconsistent_finalized_snapshot")
+			return s.record(ResultError)
+		}
 	}
 
 	result := ResultUnchanged
