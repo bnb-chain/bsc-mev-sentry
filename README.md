@@ -21,13 +21,16 @@ For the details of mev_params, here are some notices:
 # Usage
 
 1. `make build`
-2. `.build/sentry -config ./configs/config.toml`
+2. For a new deployment, copy `configs/config-example.toml` to `configs/config.toml`.
+   Configure the [on-chain builder registry](#on-chain-builder-registry).
+3. `.build/sentry -config ./configs/config.toml`
 
 ❗❗❗This is an important security notice: Please do not configure any validator's private key here. 
 Please create entirely new accounts as pay bid accounts.
 
-config-example.toml:
-```
+[Example configuration](configs/config-example.toml)
+
+```toml
 [Service]
 HTTPListenAddr = "localhost:8555" # The address to listen on for HTTP requests.
 GRPCListenAddr = "" # Optional BidBlock gRPC endpoint. Empty = disabled.
@@ -54,9 +57,7 @@ PublicHostName = "bsc-trustwallet"
 PayAccountMode = "privateKey" # The unlock mode of the pay account.
 PrivateKey = "59ba8068eb...d306e1bd603fdb8c8da10e8" # The private key of the pay account.
 
-[Registry]
-Enabled = false # Use the static builder list below.
-
+# Registry synchronization ignores these static builder entries.
 [[Builders]]
 Address = "0x45EbEBe8...664D59c12" # The address of the builder.
 URL = "http://bsc-builder-1" # The public URL of the builder.
@@ -69,52 +70,14 @@ URL = "http://bsc-builder-2"
 
 # On-chain builder registry
 
-By default, the sentry synchronizes its allowlist from the Good Will Alliance BuilderKeyRegistry.
-Set `Registry.ContractAddress` to the registry proxy on your network and configure at least one
-`Validators.PrivateURL`. When upgrading a deployment that uses static `[[Builders]]`, set
-`Enabled = false` under `[Registry]` to keep using that list.
+Uncomment `ContractAddress` and enter the BuilderKeyRegistry proxy address for your network.
 
 ```toml
 [Registry]
 Enabled = true
-ContractAddress = "0x..."            # registry proxy address on this network
-PollInterval = "10m"
-
-[[Registry.ExtraBuilders]]           # always accepted in addition to the registry set
-Address = "0x..."
-URL = "http://my-builder"
+# ContractAddress = "<registry-proxy-address>" # Required when enabled.
+PollInterval = "10m" # Minimum 10 seconds.
 ```
-
-Behavior:
-
-- Each poll tries the distinct `Validators.PrivateURL` endpoints in configuration order.
-  All sources must be trusted nodes on the same chain.
-  A dial, read, or decode failure advances to the next source; the first successful snapshot wins.
-  Each source gets up to 10 seconds for the complete attempt, so a poll can take up to 10 seconds
-  per distinct source when nodes time out. Shutdown cancels the current attempt and stops retries.
-- Both the finalized header and contract state are read from the same source.
-- At the same finalized block hash, `defaultMaxKeys()` must return a nonzero value.
-  This rejects the uninitialized implementation address (`not_a_registry`) without
-  rejecting an initialized proxy whose builder list is empty. The check is not proof
-  of contract identity; operators must still verify the deployed proxy address.
-- The static `[[Builders]]` list is ignored. The HTTP and gRPC service ports open only after the
-  first non-empty on-chain read; until then the sentry keeps retrying, and SIGINT/SIGTERM still shut it down.
-- Effective allowlist = registry set ∪ `ExtraBuilders`.
-- Reads take `getBuilders()` at the finalized block, so an applied change is never rolled back by a
-  reorg. If the set changed it is swapped in atomically; requests never see a half-updated allowlist.
-- Poll schedule: every `PollInterval` (default 10 minutes, minimum 10 seconds) after startup; every
-  3 seconds when waiting for the first non-empty list; after a failed read, including the first one, retry from 2 seconds
-  with exponential backoff up to 1 minute. Positive `PollInterval` values below 10 seconds produce a startup warning and use 10 seconds.
-- If all sources fail, the current allowlist stays in place and a warning is logged.
-  An address returning no data fails with `no_code_at_address`; an invalid or zero
-  `defaultMaxKeys()` result fails with `not_a_registry`. Neither changes the current state
-  or allows the service ports to open before a non-empty first read.
-- At startup, an empty on-chain list yields `result="empty"` and keeps service ports closed, even with
-  `ExtraBuilders`. After startup, a valid empty list removes all registry-derived keys and report URLs.
-  Only local `ExtraBuilders` remain eligible; with none configured, all bids are rejected.
-- `mev_hasBuilder` answers from the sentry allowlist rather than from the validator node.
-- A builder whose issue-reporting URL cannot be dialed is still allowlisted; the connection is retried
-  on the next `mev_reportIssue`.
 
 Observability:
 

@@ -34,8 +34,8 @@ URL = "http://bsc-builder-2"
 # Effective allowlist = registry set ∪ ExtraBuilders. Service ports open after the first
 # non-empty on-chain read. After startup, an empty list admits only ExtraBuilders. Failed reads preserve the allowlist.
 [Registry]
-Enabled = true # Set to false to use the static Builders list above.
-ContractAddress = "0x0000000000000000000000000000000000000000" # Replace with the deployed registry proxy before starting in registry mode.
+Enabled = true
+# ContractAddress = "<registry-proxy-address>" # Uncomment and replace with your network's proxy address when enabled.
 PollInterval = "10m" # Minimum polling interval: 10s.
 
 # Always accepted in addition to the registry set (e.g. a validator's own builder).
