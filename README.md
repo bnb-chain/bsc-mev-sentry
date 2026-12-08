@@ -21,8 +21,7 @@ For the details of mev_params, here are some notices:
 # Usage
 
 1. `make build`
-2. For a new deployment, copy `configs/config-example.toml` to `configs/config.toml`.
-   Configure the [on-chain builder registry](#on-chain-builder-registry).
+2. Configure the [on-chain builder registry](#on-chain-builder-registry).
 3. `.build/sentry -config ./configs/config.toml`
 
 ❗❗❗This is an important security notice: Please do not configure any validator's private key here. 
@@ -78,13 +77,3 @@ Enabled = true
 # ContractAddress = "<registry-proxy-address>" # Required when enabled.
 PollInterval = "10m" # Minimum 10 seconds.
 ```
-
-Observability:
-
-- `mev_registryStatus` (read-only RPC) returns the source (`static` or `registry`), the block number,
-  block hash, fetch time and fingerprint of the applied snapshot, the effective builder count, and the
-  class of the last sync issue (`empty_registry`, `eth_call_failed`, `resolve_block_failed`, `no_code_at_address`,
-  `decode_failed`, `not_a_registry`, `timeout`, `fetch_failed`). The full error, which may contain the
-  node URL, is only written to the sentry log. Two sentries reporting the same fingerprint hold the same set.
-- Prometheus: `bsc_mev_sentry_registry_sync_total{result}`, `bsc_mev_sentry_registry_synced_block`,
-  `bsc_mev_sentry_registry_builder_count`, `bsc_mev_sentry_registry_last_success_timestamp_seconds`.
