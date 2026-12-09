@@ -109,13 +109,10 @@ func main() {
 	rpcServer, reportRPC := newMevRPCServers(sentryService, cfg.Service.ReportIssueListenAddr)
 	defer rpcServer.Stop()
 
-	// Share one concurrency budget across HTTP and gRPC.
-	concurrencySem := ginutils.NewConcurrencySem(cfg.Service.RPCConcurrency)
-
 	var grpcService *service.GRPCService
 	if cfg.Service.GRPCListenAddr != "" {
 		var err error
-		grpcService, err = service.StartGRPCServer(cfg.Service.GRPCListenAddr, sentryService, concurrencySem)
+		grpcService, err = service.StartGRPCServer(cfg.Service.GRPCListenAddr, sentryService)
 		if err != nil {
 			panic(err)
 		}
@@ -123,7 +120,7 @@ func main() {
 
 	app := gin.New()
 	app.Use(
-		ginutils.ConcurrencyLimiterWith(concurrencySem),
+		ginutils.ConcurrencyLimiter(cfg.Service.RPCConcurrency),
 		ginutils.PanicRecovery(),
 		gzip.Gzip(gzip.DefaultCompression),
 	)
