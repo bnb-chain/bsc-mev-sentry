@@ -237,6 +237,9 @@ func (s *MevSentry) GetBidBlockPermission(ctx context.Context, args GetBidBlockP
 		}
 	}()
 
+	if !s.builders.Allowed(args.Builder) {
+		return &ethclient.BidBlockPermission{Allowed: false, Reason: "builder_not_registered"}, nil
+	}
 	validator, err := s.validatorFromRequest(ctx, args.ValidatorHostName)
 	if err != nil {
 		return
