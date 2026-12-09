@@ -2,7 +2,7 @@
 
 BSC-MEV-Sentry serves as the proxy service for BSC MEV architecture, It has the following features:
 
-1. Forward RPC requests: mev_sendBid, mev_params, mev_running, mev_bestBidGasFee to validators.
+1. Forward RPC requests: mev_sendBid, mev_params, mev_running to validators.
 2. Forward `mev_reportIssue` from validators to builders.
 3. Pay builders on behalf of validators for their bids.
 4. Monitor validators' status and health.

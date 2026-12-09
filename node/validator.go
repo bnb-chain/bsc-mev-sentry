@@ -55,7 +55,6 @@ type Validator interface {
 	GetBidBlockPermission(ctx context.Context, builder common.Address) (*ethclient.BidBlockPermission, error)
 	MevRunning() bool
 	HasBuilder(ctx context.Context, builder common.Address) (bool, error)
-	BestBidGasFee(ctx context.Context, parentHash common.Hash) (*big.Int, error)
 	MevParams(ctx context.Context) (*buildertypes.MevParams, error)
 	BuilderFeeCeil() *big.Int
 	GeneratePayBidTx(ctx context.Context, args buildertypes.BidArgs, builder common.Address, builderFee *big.Int) (hexutil.Bytes, error)
@@ -268,10 +267,6 @@ func (n *validator) refresh() {
 	if params != nil {
 		n.mevParams.Store(params)
 	}
-}
-
-func (n *validator) BestBidGasFee(ctx context.Context, parentHash common.Hash) (*big.Int, error) {
-	return n.client.BestBidGasFee(ctx, parentHash)
 }
 
 func (n *validator) MevParams(_ context.Context) (*buildertypes.MevParams, error) {
