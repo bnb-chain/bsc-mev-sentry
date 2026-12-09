@@ -70,6 +70,8 @@ URL = "http://bsc-builder-2"
 
 By default, `mev_reportIssue` remains available on `HTTPListenAddr`. Set `ReportIssueListenAddr` to serve it exclusively on a loopback or private address reachable only by trusted validators. For a validator on the same host, use `127.0.0.1:8556` and set its `SentryURL` to `http://127.0.0.1:8556`.
 
+Each JSON-RPC batch can contain up to 100 calls.
+
 # On-chain builder registry
 
 By default, the sentry synchronizes its allowlist from the Good Will Alliance BuilderKeyRegistry.
