@@ -448,8 +448,8 @@ func TestGRPCConcurrencyLimitAcrossConnections(t *testing.T) {
 
 // A full limit must reject without queueing.
 func TestBidBlockAdmission(t *testing.T) {
-	require.Equal(t, uint32(32), maxGRPCStreams(defaultGRPCConcurrency))
-	require.Equal(t, uint32(80), maxGRPCStreams(64))
+	require.Equal(t, uint32(80), maxGRPCStreams(defaultGRPCConcurrency))
+	require.Equal(t, uint32(48), maxGRPCStreams(32))
 
 	sem := make(chan struct{}, 1)
 	sem <- struct{}{} // slot held
