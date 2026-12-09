@@ -32,7 +32,8 @@ config-example.toml:
 HTTPListenAddr = "localhost:8555" # The address to listen on for HTTP requests.
 ReportIssueListenAddr = "" # Empty uses HTTPListenAddr. Set a private address to isolate issue reporting.
 GRPCListenAddr = "" # Optional BidBlock gRPC endpoint. Empty = disabled.
-RPCConcurrency = 100 # The maximum number of concurrent requests.
+RPCConcurrency = 100 # Maximum concurrent requests on HTTPListenAddr.
+GRPCConcurrency = 16 # Maximum concurrent gRPC BidBlock requests.
 RPCTimeout = "10s" # Total RPC timeout. gRPC uses 10s when omitted.
 
 [[Validators]] # A list of validators to forward requests to.

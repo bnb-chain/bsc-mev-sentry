@@ -36,6 +36,8 @@ PublicHostName = "mev.example.org"
 GRPCURL = "<validator-private-host>:8552"
 ```
 
+`GRPCConcurrency` limits gRPC BidBlock requests independently of `RPCConcurrency`, which limits requests on the public HTTP listener. When sizing the sentry, account for the sum of these two limits.
+
 An empty `GRPCListenAddr` disables gRPC. Keep `PrivateURL` unchanged (WebSocket or HTTP); configure `GRPCURL` separately as the validator's private `host:port`, without a URL scheme. This hop uses plaintext gRPC. The builder request's `validator_host_name` must match `PublicHostName`.
 
 Restart each component after changing its configuration. If both run on the same host, avoid binding the same address and port; for example, use validator gRPC port `8553` and update the sentry's `GRPCURL` accordingly.
