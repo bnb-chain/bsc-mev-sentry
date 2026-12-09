@@ -81,6 +81,9 @@ func (s *MevSentry) SendBid(ctx context.Context, args BidArgsWrapper) (bidHash c
 		}
 	}()
 
+	if args.RawBid == nil {
+		return common.Hash{}, buildertypes.NewInvalidBidError("rawBid should not be nil")
+	}
 	builder, err := args.EcrecoverSender()
 	if err != nil {
 		log.Errorw("failed to parse bid signature", "err", err)

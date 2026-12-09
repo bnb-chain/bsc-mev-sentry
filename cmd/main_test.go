@@ -64,3 +64,26 @@ func TestMevReportIssueUsesConfiguredListener(t *testing.T) {
 	require.NoError(t, reportClient.CallContext(t.Context(), nil, "mev_reportIssue", issue))
 	require.Equal(t, []buildertypes.BidIssue{issue}, recorder.reports)
 }
+
+func TestMevRPCBatchItemLimit(t *testing.T) {
+	server := newMevRPC(service.NewMevSentry(&service.Config{}, nil, nil))
+	t.Cleanup(server.Stop)
+	client := rpc.DialInProc(server)
+	t.Cleanup(client.Close)
+
+	batch := make([]rpc.BatchElem, maxRPCBatchItems+1)
+	for i := range batch {
+		batch[i] = rpc.BatchElem{Method: "rpc_modules", Result: new(map[string]string)}
+	}
+
+	require.NoError(t, client.BatchCallContext(t.Context(), batch[:maxRPCBatchItems]))
+	for _, elem := range batch[:maxRPCBatchItems] {
+		require.NoError(t, elem.Error)
+	}
+
+	require.NoError(t, client.BatchCallContext(t.Context(), batch))
+	var rpcErr rpc.Error
+	require.ErrorAs(t, batch[0].Error, &rpcErr)
+	require.Equal(t, -32600, rpcErr.ErrorCode())
+	require.ErrorIs(t, batch[1].Error, rpc.ErrMissingBatchResponse)
+}

@@ -27,6 +27,7 @@ import (
 )
 
 const serviceName = "bsc-mev-sentry"
+const maxRPCBatchItems = 100
 
 var configPath = flag.String("config", "./configs/config.toml", "mev-sentry config file path")
 
@@ -146,6 +147,7 @@ func newMevRPCServers(sentry *service.MevSentry, reportAddr string) (mevRPC, rep
 
 func newMevRPC(receivers ...any) *rpc.Server {
 	server := rpc.NewServer()
+	server.SetBatchLimits(maxRPCBatchItems, 0)
 	for _, receiver := range receivers {
 		if err := server.RegisterName("mev", receiver); err != nil {
 			panic(err)
