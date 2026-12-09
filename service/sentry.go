@@ -24,6 +24,8 @@ import (
 type Config struct {
 	// HTTPListenAddr define the address sentry service listen on
 	HTTPListenAddr string
+	// ReportIssueListenAddr moves failure reports to a validator-only listener when set.
+	ReportIssueListenAddr string
 	// Empty disables the BidBlockService gRPC endpoint.
 	GRPCListenAddr string
 	// RPCConcurrency limits simultaneous requests
@@ -313,11 +315,20 @@ func (s *MevSentry) HasBuilder(ctx context.Context, builder common.Address) (boo
 	return s.builders.Allowed(builder), nil
 }
 
-func (s *MevSentry) ReportIssue(ctx context.Context, issue buildertypes.BidIssue) (err error) {
+// IssueReporter handles reports from validators.
+type IssueReporter struct {
+	sentry *MevSentry
+}
+
+func NewIssueReporter(sentry *MevSentry) *IssueReporter {
+	return &IssueReporter{sentry: sentry}
+}
+
+func (r *IssueReporter) ReportIssue(ctx context.Context, issue buildertypes.BidIssue) (err error) {
 	method := "mev_reportIssue"
 	start := time.Now()
 	defer recordLatency(method, start)
-	defer timeoutCancel(&ctx, s.timeout)()
+	defer timeoutCancel(&ctx, r.sentry.timeout)()
 	defer func() {
 		if err != nil {
 			if rpcErr, ok := err.(rpc.Error); ok {
@@ -326,10 +337,7 @@ func (s *MevSentry) ReportIssue(ctx context.Context, issue buildertypes.BidIssue
 		}
 	}()
 
-	var builder node.Builder
-	var ok bool
-
-	builder, ok = s.builders.Lookup(issue.Builder)
+	builder, ok := r.sentry.builders.Lookup(issue.Builder)
 	if !ok {
 		log.Errorw("builder url not found", "address", issue.Builder, "issue", issue)
 		err = errors.New("builder not found")

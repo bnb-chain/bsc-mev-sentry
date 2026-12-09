@@ -3,7 +3,7 @@
 BSC-MEV-Sentry serves as the proxy service for BSC MEV architecture, It has the following features:
 
 1. Forward RPC requests: mev_sendBid, mev_params, mev_running, mev_bestBidGasFee to validators.
-2. Forward RPC request: mev_reportIssue to builders.
+2. Forward `mev_reportIssue` from validators to builders.
 3. Pay builders on behalf of validators for their bids.
 4. Monitor validators' status and health.
 
@@ -30,6 +30,7 @@ config-example.toml:
 ```
 [Service]
 HTTPListenAddr = "localhost:8555" # The address to listen on for HTTP requests.
+ReportIssueListenAddr = "" # Empty uses HTTPListenAddr. Set a private address to isolate issue reporting.
 GRPCListenAddr = "" # Optional BidBlock gRPC endpoint. Empty = disabled.
 RPCConcurrency = 100 # The maximum number of concurrent requests.
 RPCTimeout = "10s" # Total RPC timeout. gRPC uses 10s when omitted.
@@ -66,6 +67,8 @@ Address = "0x980A75eC...fc9b863D5"
 URL = "http://bsc-builder-2"
 
 ```
+
+By default, `mev_reportIssue` remains available on `HTTPListenAddr`. Set `ReportIssueListenAddr` to serve it exclusively on a loopback or private address reachable only by trusted validators. For a validator on the same host, use `127.0.0.1:8556` and set its `SentryURL` to `http://127.0.0.1:8556`.
 
 # On-chain builder registry
 

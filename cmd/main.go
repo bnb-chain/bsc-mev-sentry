@@ -104,11 +104,9 @@ func main() {
 		}
 	}
 
-	rpcServer := rpc.NewServer()
 	sentryService := service.NewMevSentryWithSet(&cfg.Service, validators, builderSet, registryState)
-	if err := rpcServer.RegisterName("mev", sentryService); err != nil {
-		panic(err)
-	}
+	rpcServer, reportRPC := newMevRPCServers(sentryService, cfg.Service.ReportIssueListenAddr)
+	defer rpcServer.Stop()
 
 	// Share one concurrency budget across HTTP and gRPC.
 	concurrencySem := ginutils.NewConcurrencySem(cfg.Service.RPCConcurrency)
@@ -131,13 +129,21 @@ func main() {
 
 	app.POST("/", gin.WrapH(rpcServer))
 
-	httpServer := &http.Server{Addr: cfg.Service.HTTPListenAddr, Handler: app}
-	httpErrCh := make(chan error, 1)
-	go func() {
-		httpErrCh <- httpServer.ListenAndServe()
-	}()
+	httpServers := []*http.Server{{Addr: cfg.Service.HTTPListenAddr, Handler: app}}
+	if reportRPC != nil {
+		defer reportRPC.Stop()
+		reportMux := http.NewServeMux()
+		reportMux.Handle("POST /{$}", reportRPC)
+		httpServers = append(httpServers, &http.Server{Addr: cfg.Service.ReportIssueListenAddr, Handler: reportMux})
+	}
+	httpErrCh := make(chan error, len(httpServers))
+	for _, server := range httpServers {
+		go func() {
+			httpErrCh <- server.ListenAndServe()
+		}()
+	}
 
-	// Drain both listeners on a signal or HTTP failure.
+	// Drain the listeners on a signal or HTTP failure.
 	select {
 	case sig := <-sigCh:
 		log.Infow("received signal, shutting down", "signal", sig.String())
@@ -155,16 +161,36 @@ func main() {
 			grpcService.Shutdown(drainTimeout)
 		}()
 	}
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), drainTimeout)
-		defer cancel()
-		if err := httpServer.Shutdown(ctx); err != nil {
-			log.Errorf("http server shutdown, err:%v", err)
-		}
-	}()
+	for _, server := range httpServers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ctx, cancel := context.WithTimeout(context.Background(), drainTimeout)
+			defer cancel()
+			if err := server.Shutdown(ctx); err != nil {
+				log.Errorw("http server shutdown failed", "addr", server.Addr, "err", err)
+			}
+		}()
+	}
 	wg.Wait()
+}
+
+func newMevRPCServers(sentry *service.MevSentry, reportAddr string) (mevRPC, reportRPC *rpc.Server) {
+	reporter := service.NewIssueReporter(sentry)
+	if reportAddr == "" {
+		return newMevRPC(sentry, reporter), nil
+	}
+	return newMevRPC(sentry), newMevRPC(reporter)
+}
+
+func newMevRPC(receivers ...any) *rpc.Server {
+	server := rpc.NewServer()
+	for _, receiver := range receivers {
+		if err := server.RegisterName("mev", receiver); err != nil {
+			panic(err)
+		}
+	}
+	return server
 }
 
 func initLogger(cfg *config.LogConfig) {
