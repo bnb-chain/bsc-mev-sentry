@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/big"
 	"strconv"
 	"strings"
 	"time"
@@ -244,28 +243,6 @@ func (s *MevSentry) GetBidBlockPermission(ctx context.Context, args GetBidBlockP
 	}
 
 	return validator.GetBidBlockPermission(ctx, args.Builder)
-}
-
-func (s *MevSentry) BestBidGasFee(ctx context.Context, parentHash common.Hash) (fee *big.Int, err error) {
-	method := "mev_bestBidGasFee"
-	start := time.Now()
-	defer recordLatency(method, start)
-	defer timeoutCancel(&ctx, s.timeout)()
-	defer func() {
-		if err != nil {
-			if rpcErr, ok := err.(rpc.Error); ok {
-				metrics.ApiErrorCounter.WithLabelValues(method, strconv.Itoa(rpcErr.ErrorCode())).Inc()
-			}
-		}
-	}()
-
-	validator, err := s.validatorFromRequest(ctx, "")
-	if err != nil {
-		return
-	}
-
-	fee, err = validator.BestBidGasFee(ctx, parentHash)
-	return
 }
 
 func (s *MevSentry) Params(ctx context.Context) (param *buildertypes.MevParams, err error) {

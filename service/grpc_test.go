@@ -129,9 +129,6 @@ func (m *mockValidator) MevRunning() bool { return true }
 func (m *mockValidator) HasBuilder(context.Context, common.Address) (bool, error) {
 	return true, nil
 }
-func (m *mockValidator) BestBidGasFee(context.Context, common.Hash) (*big.Int, error) {
-	return nil, nil
-}
 func (m *mockValidator) MevParams(context.Context) (*buildertypes.MevParams, error) {
 	return nil, nil
 }
