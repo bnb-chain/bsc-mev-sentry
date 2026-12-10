@@ -6,7 +6,7 @@ RootDir = "./logs" # Directory for log files. Set to "" to write to stderr only 
 HTTPListenAddr = "localhost:8555" # The address to listen on for HTTP requests.
 ReportIssueListenAddr = "" # Empty uses HTTPListenAddr. Set a private address to isolate issue reporting.
 GRPCListenAddr = "" # BEP-675 BidBlockService endpoint (e.g. "localhost:50051"). Empty = disabled.
-RPCConcurrency = 100 # Maximum concurrent requests on HTTPListenAddr.
+RPCConcurrency = 100 # Maximum concurrent requests per HTTP RPC listener.
 GRPCConcurrency = 16 # Maximum concurrent gRPC BidBlock requests.
 RPCTimeout = "10s" # Total RPC timeout. gRPC uses 10s when omitted.
 

@@ -27,7 +27,7 @@ type Config struct {
 	ReportIssueListenAddr string
 	// Empty disables the BidBlockService gRPC endpoint.
 	GRPCListenAddr string
-	// RPCConcurrency limits simultaneous requests on the public HTTP listener.
+	// RPCConcurrency limits simultaneous requests independently on each HTTP RPC listener.
 	RPCConcurrency int64
 	// GRPCConcurrency optionally overrides the gRPC BidBlock limit.
 	// Zero uses the default.
