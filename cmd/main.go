@@ -77,21 +77,16 @@ func main() {
 		}
 	}
 
-	app := gin.New()
-	app.Use(
-		ginutils.ConcurrencyLimiter(cfg.Service.RPCConcurrency),
-		ginutils.PanicRecovery(),
-		gzip.Gzip(gzip.DefaultCompression),
-	)
-
-	app.POST("/", gin.WrapH(rpcServer))
-
-	httpServers := []*http.Server{{Addr: cfg.Service.HTTPListenAddr, Handler: app}}
+	httpServers := []*http.Server{{
+		Addr:    cfg.Service.HTTPListenAddr,
+		Handler: newMevHTTPHandler(rpcServer, cfg.Service.RPCConcurrency),
+	}}
 	if reportRPC != nil {
 		defer reportRPC.Stop()
-		reportMux := http.NewServeMux()
-		reportMux.Handle("POST /{$}", reportRPC)
-		httpServers = append(httpServers, &http.Server{Addr: cfg.Service.ReportIssueListenAddr, Handler: reportMux})
+		httpServers = append(httpServers, &http.Server{
+			Addr:    cfg.Service.ReportIssueListenAddr,
+			Handler: newMevHTTPHandler(reportRPC, cfg.Service.RPCConcurrency),
+		})
 	}
 	httpErrCh := make(chan error, len(httpServers))
 	for _, server := range httpServers {
@@ -151,6 +146,17 @@ func newMevRPC(receivers ...any) *rpc.Server {
 		}
 	}
 	return server
+}
+
+func newMevHTTPHandler(handler http.Handler, concurrency int64) http.Handler {
+	app := gin.New()
+	app.Use(
+		ginutils.ConcurrencyLimiter(concurrency),
+		ginutils.PanicRecovery(),
+		gzip.Gzip(gzip.DefaultCompression),
+	)
+	app.POST("/", gin.WrapH(handler))
+	return app
 }
 
 func initLogger(cfg *config.LogConfig) {
