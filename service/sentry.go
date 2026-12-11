@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/big"
 	"strconv"
 	"strings"
 	"time"
@@ -24,9 +23,11 @@ import (
 type Config struct {
 	// HTTPListenAddr define the address sentry service listen on
 	HTTPListenAddr string
+	// ReportIssueListenAddr moves failure reports to a validator-only listener when set.
+	ReportIssueListenAddr string
 	// Empty disables the BidBlockService gRPC endpoint.
 	GRPCListenAddr string
-	// RPCConcurrency limits simultaneous requests
+	// RPCConcurrency limits simultaneous requests independently on each HTTP RPC listener.
 	RPCConcurrency int64
 	// GRPCConcurrency optionally overrides the gRPC BidBlock limit.
 	// Zero uses the default.
@@ -79,6 +80,9 @@ func (s *MevSentry) SendBid(ctx context.Context, args BidArgsWrapper) (bidHash c
 		}
 	}()
 
+	if args.RawBid == nil {
+		return common.Hash{}, buildertypes.NewInvalidBidError("rawBid should not be nil")
+	}
 	builder, err := args.EcrecoverSender()
 	if err != nil {
 		log.Errorw("failed to parse bid signature", "err", err)
@@ -215,34 +219,15 @@ func (s *MevSentry) GetBidBlockPermission(ctx context.Context, args GetBidBlockP
 		}
 	}()
 
+	if _, ok := s.builders[args.Builder]; !ok {
+		return &ethclient.BidBlockPermission{Allowed: false, Reason: "builder_not_registered"}, nil
+	}
 	validator, err := s.validatorFromRequest(ctx, args.ValidatorHostName)
 	if err != nil {
 		return
 	}
 
 	return validator.GetBidBlockPermission(ctx, args.Builder)
-}
-
-func (s *MevSentry) BestBidGasFee(ctx context.Context, parentHash common.Hash) (fee *big.Int, err error) {
-	method := "mev_bestBidGasFee"
-	start := time.Now()
-	defer recordLatency(method, start)
-	defer timeoutCancel(&ctx, s.timeout)()
-	defer func() {
-		if err != nil {
-			if rpcErr, ok := err.(rpc.Error); ok {
-				metrics.ApiErrorCounter.WithLabelValues(method, strconv.Itoa(rpcErr.ErrorCode())).Inc()
-			}
-		}
-	}()
-
-	validator, err := s.validatorFromRequest(ctx, "")
-	if err != nil {
-		return
-	}
-
-	fee, err = validator.BestBidGasFee(ctx, parentHash)
-	return
 }
 
 func (s *MevSentry) Params(ctx context.Context) (param *buildertypes.MevParams, err error) {
@@ -309,11 +294,20 @@ func (s *MevSentry) HasBuilder(ctx context.Context, builder common.Address) (has
 	return validator.HasBuilder(ctx, builder)
 }
 
-func (s *MevSentry) ReportIssue(ctx context.Context, issue buildertypes.BidIssue) (err error) {
+// IssueReporter handles reports from validators.
+type IssueReporter struct {
+	sentry *MevSentry
+}
+
+func NewIssueReporter(sentry *MevSentry) *IssueReporter {
+	return &IssueReporter{sentry: sentry}
+}
+
+func (r *IssueReporter) ReportIssue(ctx context.Context, issue buildertypes.BidIssue) (err error) {
 	method := "mev_reportIssue"
 	start := time.Now()
 	defer recordLatency(method, start)
-	defer timeoutCancel(&ctx, s.timeout)()
+	defer timeoutCancel(&ctx, r.sentry.timeout)()
 	defer func() {
 		if err != nil {
 			if rpcErr, ok := err.(rpc.Error); ok {
@@ -322,10 +316,7 @@ func (s *MevSentry) ReportIssue(ctx context.Context, issue buildertypes.BidIssue
 		}
 	}()
 
-	var builder node.Builder
-	var ok bool
-
-	builder, ok = s.builders[issue.Builder]
+	builder, ok := r.sentry.builders[issue.Builder]
 	if !ok {
 		log.Errorw("builder url not found", "address", issue.Builder, "issue", issue)
 		err = errors.New("builder not found")

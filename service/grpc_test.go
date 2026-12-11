@@ -129,9 +129,6 @@ func (m *mockValidator) MevRunning() bool { return true }
 func (m *mockValidator) HasBuilder(context.Context, common.Address) (bool, error) {
 	return true, nil
 }
-func (m *mockValidator) BestBidGasFee(context.Context, common.Hash) (*big.Int, error) {
-	return nil, nil
-}
 func (m *mockValidator) MevParams(context.Context) (*buildertypes.MevParams, error) {
 	return nil, nil
 }
@@ -280,7 +277,7 @@ func TestGRPCHandlerErrorPaths(t *testing.T) {
 func TestStartGRPCServerEndToEnd(t *testing.T) {
 	sentry := NewMevSentry(&Config{RPCTimeout: Duration(0)},
 		map[string]node.Validator{}, map[common.Address]node.Builder{})
-	svc, err := StartGRPCServer("127.0.0.1:0", sentry, make(chan struct{}, 2))
+	svc, err := StartGRPCServer("127.0.0.1:0", sentry)
 	require.NoError(t, err)
 
 	conn, err := grpc.NewClient(svc.Addr(), grpc.WithTransportCredentials(insecure.NewCredentials()))
@@ -352,7 +349,7 @@ func TestGRPCRecoveryKeepsServing(t *testing.T) {
 	sentry := NewMevSentry(&Config{RPCTimeout: Duration(0)},
 		map[string]node.Validator{"val-1": &panicValidator{}},
 		map[common.Address]node.Builder{builderAddr: nil})
-	svc, err := StartGRPCServer("127.0.0.1:0", sentry, nil)
+	svc, err := StartGRPCServer("127.0.0.1:0", sentry)
 	require.NoError(t, err)
 	defer svc.Shutdown(time.Second)
 
@@ -401,10 +398,10 @@ func TestGRPCConcurrencyLimitAcrossConnections(t *testing.T) {
 	require.NoError(t, err)
 
 	val := &blockingValidator{entered: make(chan struct{}, 1), release: make(chan struct{})}
-	sentry := NewMevSentry(&Config{RPCTimeout: Duration(0)},
+	sentry := NewMevSentry(&Config{GRPCConcurrency: 1},
 		map[string]node.Validator{"val-1": val},
 		map[common.Address]node.Builder{builderAddr: nil})
-	svc, err := StartGRPCServer("127.0.0.1:0", sentry, make(chan struct{}, 1))
+	svc, err := StartGRPCServer("127.0.0.1:0", sentry)
 	require.NoError(t, err)
 	defer svc.Shutdown(time.Second)
 
@@ -454,7 +451,7 @@ func TestBidBlockAdmission(t *testing.T) {
 	sem := make(chan struct{}, 1)
 	sem <- struct{}{} // slot held
 
-	limit := admitBidBlock(nil, sem, 0)
+	limit := admitBidBlock(sem, 0)
 	start := time.Now()
 	_, err := limit(context.Background(), &tap.Info{
 		FullMethodName: mevpb.BidBlockService_SendBidBlock_FullMethodName,
@@ -468,30 +465,11 @@ func TestBidBlockAdmission(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// The gRPC-specific cap sheds on its own, even with the shared budget free.
+	// Accepted streams hold a slot until their stream context is closed.
 	grpcSem := make(chan struct{}, 1)
-	grpcSem <- struct{}{}
-	limit = admitBidBlock(grpcSem, make(chan struct{}, 100), 0)
-	_, err = limit(context.Background(), &tap.Info{
-		FullMethodName: mevpb.BidBlockService_SendBidBlock_FullMethodName,
-	})
-	require.Equal(t, codes.ResourceExhausted, status.Code(err))
-
-	// A rejected shared-budget acquisition must not leak the gRPC slot.
-	freeGRPC := make(chan struct{}, 1)
-	fullShared := make(chan struct{}, 1)
-	fullShared <- struct{}{}
-	limit = admitBidBlock(freeGRPC, fullShared, 0)
-	_, err = limit(context.Background(), &tap.Info{
-		FullMethodName: mevpb.BidBlockService_SendBidBlock_FullMethodName,
-	})
-	require.Equal(t, codes.ResourceExhausted, status.Code(err))
-	require.Len(t, freeGRPC, 0, "gRPC slot must be released when the shared budget rejects")
-
-	// Accepted streams hold both slots until their stream context is closed.
-	freeShared := make(chan struct{}, 1)
 	ctx, cancel := context.WithCancel(context.Background())
-	limit = admitBidBlock(freeGRPC, freeShared, 0)
+	defer cancel()
+	limit = admitBidBlock(grpcSem, 0)
 	admittedCtx, err := limit(ctx, &tap.Info{
 		FullMethodName: mevpb.BidBlockService_SendBidBlock_FullMethodName,
 	})
@@ -499,17 +477,15 @@ func TestBidBlockAdmission(t *testing.T) {
 	deadline, hasDeadline := admittedCtx.Deadline()
 	require.True(t, hasDeadline)
 	require.WithinDuration(t, time.Now().Add(defaultGRPCRequestTimeout), deadline, time.Second)
-	require.Len(t, freeGRPC, 1)
-	require.Len(t, freeShared, 1)
+	require.Len(t, grpcSem, 1)
 	cancel()
 	require.Eventually(t, func() bool {
-		return len(freeGRPC) == 0 && len(freeShared) == 0
+		return len(grpcSem) == 0
 	}, time.Second, time.Millisecond)
 
-	// A server deadline releases slots even if the client sets no deadline.
+	// A server deadline releases the slot even if the client sets no deadline.
 	timedGRPC := make(chan struct{}, 1)
-	timedShared := make(chan struct{}, 1)
-	limit = admitBidBlock(timedGRPC, timedShared, Duration(20*time.Millisecond))
+	limit = admitBidBlock(timedGRPC, Duration(20*time.Millisecond))
 	timedCtx, err := limit(context.Background(), &tap.Info{
 		FullMethodName: mevpb.BidBlockService_SendBidBlock_FullMethodName,
 	})
@@ -521,7 +497,7 @@ func TestBidBlockAdmission(t *testing.T) {
 		t.Fatal("server deadline did not cancel the stream")
 	}
 	require.Eventually(t, func() bool {
-		return len(timedGRPC) == 0 && len(timedShared) == 0
+		return len(timedGRPC) == 0
 	}, time.Second, time.Millisecond)
 
 	healthCtx, err := limit(context.Background(), &tap.Info{

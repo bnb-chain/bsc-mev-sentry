@@ -27,6 +27,7 @@ import (
 )
 
 const serviceName = "bsc-mev-sentry"
+const maxRPCBatchItems = 100
 
 var configPath = flag.String("config", "./configs/config.toml", "mev-sentry config file path")
 
@@ -63,40 +64,38 @@ func main() {
 		}
 	}
 
-	rpcServer := rpc.NewServer()
 	sentryService := service.NewMevSentry(&cfg.Service, validators, builders)
-	if err := rpcServer.RegisterName("mev", sentryService); err != nil {
-		panic(err)
-	}
-
-	// Share one concurrency budget across HTTP and gRPC.
-	concurrencySem := ginutils.NewConcurrencySem(cfg.Service.RPCConcurrency)
+	rpcServer, reportRPC := newMevRPCServers(sentryService, cfg.Service.ReportIssueListenAddr)
+	defer rpcServer.Stop()
 
 	var grpcService *service.GRPCService
 	if cfg.Service.GRPCListenAddr != "" {
 		var err error
-		grpcService, err = service.StartGRPCServer(cfg.Service.GRPCListenAddr, sentryService, concurrencySem)
+		grpcService, err = service.StartGRPCServer(cfg.Service.GRPCListenAddr, sentryService)
 		if err != nil {
 			panic(err)
 		}
 	}
 
-	app := gin.New()
-	app.Use(
-		ginutils.ConcurrencyLimiterWith(concurrencySem),
-		ginutils.PanicRecovery(),
-		gzip.Gzip(gzip.DefaultCompression),
-	)
+	httpServers := []*http.Server{{
+		Addr:    cfg.Service.HTTPListenAddr,
+		Handler: newMevHTTPHandler(rpcServer, cfg.Service.RPCConcurrency),
+	}}
+	if reportRPC != nil {
+		defer reportRPC.Stop()
+		httpServers = append(httpServers, &http.Server{
+			Addr:    cfg.Service.ReportIssueListenAddr,
+			Handler: newMevHTTPHandler(reportRPC, cfg.Service.RPCConcurrency),
+		})
+	}
+	httpErrCh := make(chan error, len(httpServers))
+	for _, server := range httpServers {
+		go func() {
+			httpErrCh <- server.ListenAndServe()
+		}()
+	}
 
-	app.POST("/", gin.WrapH(rpcServer))
-
-	httpServer := &http.Server{Addr: cfg.Service.HTTPListenAddr, Handler: app}
-	httpErrCh := make(chan error, 1)
-	go func() {
-		httpErrCh <- httpServer.ListenAndServe()
-	}()
-
-	// Drain both listeners on a signal or HTTP failure.
+	// Drain the listeners on a signal or HTTP failure.
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	select {
@@ -116,16 +115,48 @@ func main() {
 			grpcService.Shutdown(drainTimeout)
 		}()
 	}
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), drainTimeout)
-		defer cancel()
-		if err := httpServer.Shutdown(ctx); err != nil {
-			log.Errorf("http server shutdown, err:%v", err)
-		}
-	}()
+	for _, server := range httpServers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ctx, cancel := context.WithTimeout(context.Background(), drainTimeout)
+			defer cancel()
+			if err := server.Shutdown(ctx); err != nil {
+				log.Errorw("http server shutdown failed", "addr", server.Addr, "err", err)
+			}
+		}()
+	}
 	wg.Wait()
+}
+
+func newMevRPCServers(sentry *service.MevSentry, reportAddr string) (mevRPC, reportRPC *rpc.Server) {
+	reporter := service.NewIssueReporter(sentry)
+	if reportAddr == "" {
+		return newMevRPC(sentry, reporter), nil
+	}
+	return newMevRPC(sentry), newMevRPC(reporter)
+}
+
+func newMevRPC(receivers ...any) *rpc.Server {
+	server := rpc.NewServer()
+	server.SetBatchLimits(maxRPCBatchItems, 0)
+	for _, receiver := range receivers {
+		if err := server.RegisterName("mev", receiver); err != nil {
+			panic(err)
+		}
+	}
+	return server
+}
+
+func newMevHTTPHandler(handler http.Handler, concurrency int64) http.Handler {
+	app := gin.New()
+	app.Use(
+		ginutils.ConcurrencyLimiter(concurrency),
+		ginutils.PanicRecovery(),
+		gzip.Gzip(gzip.DefaultCompression),
+	)
+	app.POST("/", gin.WrapH(handler))
+	return app
 }
 
 func initLogger(cfg *config.LogConfig) {
