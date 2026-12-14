@@ -3,7 +3,9 @@ package registry
 import (
 	"bytes"
 	"context"
+	"errors"
 	"math/big"
+	"net/http/httptest"
 	"net/url"
 	"testing"
 	"time"
@@ -12,6 +14,8 @@ import (
 
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/rpc"
 
 	"github.com/bnb-chain/bsc-mev-sentry/node"
@@ -130,6 +134,38 @@ func TestClient_FetchDecodesContractOutput(t *testing.T) {
 	backend.capOutput = make([]byte, 32)
 	_, err = client.Fetch(ctx)
 	require.ErrorIs(t, err, ErrNotRegistry)
+}
+
+type validatorRegistryRPC struct{ builders hexutil.Bytes }
+
+func (v *validatorRegistryRPC) GetBlockByNumber(_ rpc.BlockNumber, _ bool) *types.Header {
+	return &types.Header{Number: big.NewInt(100), Difficulty: big.NewInt(1)}
+}
+
+func (v *validatorRegistryRPC) Call(args struct{ Input hexutil.Bytes }, _ rpc.BlockNumberOrHash) (hexutil.Bytes, error) {
+	switch {
+	case bytes.Equal(args.Input, registryABI.Methods["getBuilders"].ID):
+		return v.builders, nil
+	case bytes.Equal(args.Input, registryABI.Methods["defaultMaxKeys"].ID):
+		return common.LeftPadBytes([]byte{4}, 32), nil
+	default:
+		return nil, errors.New("unexpected registry call")
+	}
+}
+
+func TestFallbackReader_SelfSignedValidatorHTTPS(t *testing.T) {
+	want := []Builder{b(a1, "https://builder.example", "builder")}
+	server := rpc.NewServer()
+	t.Cleanup(server.Stop)
+	require.NoError(t, server.RegisterName("eth", &validatorRegistryRPC{builders: packBuilders(t, want)}))
+	validator := httptest.NewTLSServer(server)
+	t.Cleanup(validator.Close)
+
+	reader := NewFallbackReader([]string{validator.URL}, a3)
+	t.Cleanup(reader.Close)
+	snapshot, err := reader.Fetch(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, want, snapshot.Builders)
 }
 
 func snapOf(block uint64, builders ...Builder) *Snapshot {
