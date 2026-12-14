@@ -43,22 +43,40 @@ type MevSentry struct {
 	timeout         Duration
 	grpcConcurrency int64
 
-	validators map[string]node.Validator       // hostname -> validator
-	builders   map[common.Address]node.Builder // address -> builder
+	validators map[string]node.Validator // hostname -> validator
+	builders   *BuilderSet               // allowlist; swapped atomically by the registry syncer
+	registry   *RegistryState            // read-only status behind mev_registryStatus
 }
 
+// NewMevSentry builds a sentry over a static allowlist.
 func NewMevSentry(cfg *Config,
 	validators map[string]node.Validator,
 	builders map[common.Address]node.Builder,
 ) *MevSentry {
-	s := &MevSentry{
+	return NewMevSentryWithSet(cfg, validators, NewBuilderSet(builders),
+		NewRegistryState(false, common.Address{}, len(builders)))
+}
+
+// NewMevSentryWithSet builds a sentry whose allowlist can be replaced at runtime
+// through the shared BuilderSet (see registry.Syncer).
+func NewMevSentryWithSet(cfg *Config,
+	validators map[string]node.Validator,
+	builders *BuilderSet,
+	registry *RegistryState,
+) *MevSentry {
+	return &MevSentry{
 		timeout:         cfg.RPCTimeout,
 		grpcConcurrency: cfg.GRPCConcurrency,
 		validators:      validators,
 		builders:        builders,
+		registry:        registry,
 	}
+}
 
-	return s
+// RegistryStatus reports where the current allowlist came from and at which block.
+// Exposed as mev_registryStatus so operators can verify sentries have converged.
+func (s *MevSentry) RegistryStatus() RegistryStatus {
+	return s.registry.Snapshot()
 }
 
 // BidArgsWrapper Override the BidArgs type to add validator host name
@@ -88,7 +106,7 @@ func (s *MevSentry) SendBid(ctx context.Context, args BidArgsWrapper) (bidHash c
 		log.Errorw("failed to parse bid signature", "err", err)
 		err = buildertypes.NewInvalidBidError(fmt.Sprintf("invalid signature:%v", err))
 		return
-	} else if _, ok := s.builders[builder]; !ok {
+	} else if !s.builders.Allowed(builder) {
 		log.Errorw("builder not registered", "address", builder)
 		err = buildertypes.NewInvalidBidError("builder not registered")
 		return
@@ -181,7 +199,7 @@ func (s *MevSentry) sendBidBlock(ctx context.Context, args BidBlockArgsWrapper, 
 		log.Errorw("failed to parse bid block signature", "err", err)
 		err = buildertypes.NewInvalidBidError(fmt.Sprintf("invalid signature:%v", err))
 		return
-	} else if _, ok := s.builders[builder]; !ok {
+	} else if !s.builders.Allowed(builder) {
 		log.Errorw("builder not registered", "address", builder)
 		err = buildertypes.NewInvalidBidError("builder not registered")
 		return
@@ -219,7 +237,7 @@ func (s *MevSentry) GetBidBlockPermission(ctx context.Context, args GetBidBlockP
 		}
 	}()
 
-	if _, ok := s.builders[args.Builder]; !ok {
+	if !s.builders.Allowed(args.Builder) {
 		return &ethclient.BidBlockPermission{Allowed: false, Reason: "builder_not_registered"}, nil
 	}
 	validator, err := s.validatorFromRequest(ctx, args.ValidatorHostName)
@@ -273,25 +291,11 @@ func (s *MevSentry) Running(ctx context.Context) (running bool, err error) {
 	return validator.MevRunning(), nil
 }
 
-func (s *MevSentry) HasBuilder(ctx context.Context, builder common.Address) (has bool, err error) {
-	method := "mev_hasBuilder"
-	start := time.Now()
-	defer recordLatency(method, start)
-	defer timeoutCancel(&ctx, s.timeout)()
-	defer func() {
-		if err != nil {
-			if rpcErr, ok := err.(rpc.Error); ok {
-				metrics.ApiErrorCounter.WithLabelValues(method, strconv.Itoa(rpcErr.ErrorCode())).Inc()
-			}
-		}
-	}()
-
-	validator, err := s.validatorFromRequest(ctx, "")
-	if err != nil {
-		return
-	}
-
-	return validator.HasBuilder(ctx, builder)
+// HasBuilder answers from the sentry allowlist, which is what admits bids, rather
+// than from the validator node's own list.
+func (s *MevSentry) HasBuilder(ctx context.Context, builder common.Address) (bool, error) {
+	defer recordLatency("mev_hasBuilder", time.Now())
+	return s.builders.Allowed(builder), nil
 }
 
 // IssueReporter handles reports from validators.
@@ -316,7 +320,7 @@ func (r *IssueReporter) ReportIssue(ctx context.Context, issue buildertypes.BidI
 		}
 	}()
 
-	builder, ok := r.sentry.builders[issue.Builder]
+	builder, ok := r.sentry.builders.Lookup(issue.Builder)
 	if !ok {
 		log.Errorw("builder url not found", "address", issue.Builder, "issue", issue)
 		err = errors.New("builder not found")

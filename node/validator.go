@@ -77,8 +77,13 @@ type ValidatorConfig struct {
 	PayAccountAddress string
 }
 
+// DialValidatorRPC connects to a validator using the shared HTTP client.
+func DialValidatorRPC(ctx context.Context, privateURL string) (*ethclient.Client, error) {
+	return ethclient.DialOptions(ctx, privateURL, rpc.WithHTTPClient(client))
+}
+
 func NewValidator(config ValidatorConfig) Validator {
-	cli, err := ethclient.DialOptions(context.Background(), config.PrivateURL, rpc.WithHTTPClient(client))
+	cli, err := DialValidatorRPC(context.Background(), config.PrivateURL)
 	if err != nil {
 		log.Errorw("failed to dial validator", "url", config.PrivateURL, "err", err)
 		return nil

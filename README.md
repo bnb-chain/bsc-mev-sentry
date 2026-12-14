@@ -21,13 +21,15 @@ For the details of mev_params, here are some notices:
 # Usage
 
 1. `make build`
-2. `.build/sentry -config ./configs/config.toml`
+2. Configure the [on-chain builder registry](#on-chain-builder-registry).
+3. `.build/sentry -config ./configs/config.toml`
 
 ❗❗❗This is an important security notice: Please do not configure any validator's private key here. 
 Please create entirely new accounts as pay bid accounts.
 
-config-example.toml:
-```
+[Example configuration](configs/config-example.toml)
+
+```toml
 [Service]
 HTTPListenAddr = "localhost:8555" # The address to listen on for HTTP requests.
 ReportIssueListenAddr = "" # Empty uses HTTPListenAddr. Set a private address to isolate issue reporting.
@@ -56,6 +58,7 @@ PublicHostName = "bsc-trustwallet"
 PayAccountMode = "privateKey" # The unlock mode of the pay account.
 PrivateKey = "..." # The private key of the pay account.
 
+# Registry synchronization ignores these static builder entries.
 [[Builders]]
 Address = "0x45EbEBe8...664D59c12" # The address of the builder.
 URL = "http://bsc-builder-1" # The public URL of the builder.
@@ -69,3 +72,14 @@ URL = "http://bsc-builder-2"
 By default, `mev_reportIssue` remains available on `HTTPListenAddr`. Set `ReportIssueListenAddr` to serve it exclusively on a loopback or private address reachable only by trusted validators. For a validator on the same host, use `127.0.0.1:8556` and set its `SentryURL` to `http://127.0.0.1:8556`.
 
 Each JSON-RPC batch can contain up to 100 calls.
+
+# On-chain builder registry
+
+Uncomment `ContractAddress` and enter the BuilderKeyRegistry proxy address for your network.
+
+```toml
+[Registry]
+Enabled = true
+# ContractAddress = "<registry-proxy-address>" # Required when enabled.
+PollInterval = "10m" # Minimum 10 seconds.
+```
