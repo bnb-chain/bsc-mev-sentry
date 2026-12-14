@@ -205,48 +205,27 @@ func recoverPanic(ctx context.Context, req any, info *grpc.UnaryServerInfo,
 	return handler(ctx, req)
 }
 
-// admitBidBlock reserves both budgets before protobuf decoding.
+// admitBidBlock reserves a gRPC slot before protobuf decoding.
 // The configured timeout covers body upload; health calls bypass admission.
-func admitBidBlock(grpcSem, sharedSem chan struct{}, timeout Duration) tap.ServerInHandle {
+func admitBidBlock(grpcSem chan struct{}, timeout Duration) tap.ServerInHandle {
 	timeout = effectiveGRPCTimeout(timeout)
-	reject := func(fullMethod string) error {
-		err := status.Error(codes.ResourceExhausted, "concurrency limit reached")
-		metrics.ApiErrorCounter.WithLabelValues(metricLabel(fullMethod), status.Code(err).String()).Inc()
-		return err
-	}
 	return func(ctx context.Context, info *tap.Info) (context.Context, error) {
 		if !strings.HasPrefix(info.FullMethodName, bidBlockMethodPrefix) {
 			return ctx, nil
 		}
-		// Apply the tighter gRPC limit first.
-		if grpcSem != nil {
-			select {
-			case grpcSem <- struct{}{}:
-			default:
-				return ctx, reject(info.FullMethodName)
-			}
-		}
-		if sharedSem != nil {
-			select {
-			case sharedSem <- struct{}{}:
-			default:
-				returnSlot(grpcSem)
-				return ctx, reject(info.FullMethodName)
-			}
+		select {
+		case grpcSem <- struct{}{}:
+		default:
+			err := status.Error(codes.ResourceExhausted, "concurrency limit reached")
+			metrics.ApiErrorCounter.WithLabelValues(metricLabel(info.FullMethodName), codes.ResourceExhausted.String()).Inc()
+			return ctx, err
 		}
 		ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout))
 		context.AfterFunc(ctx, func() {
 			cancel()
-			returnSlot(sharedSem)
-			returnSlot(grpcSem)
+			<-grpcSem
 		})
 		return ctx, nil
-	}
-}
-
-func returnSlot(sem chan struct{}) {
-	if sem != nil {
-		<-sem
 	}
 }
 
@@ -275,9 +254,8 @@ func (g *GRPCService) Shutdown(timeout time.Duration) {
 	}
 }
 
-// StartGRPCServer starts BidBlockService beside JSON-RPC.
-// sharedSem is Gin's process-wide budget; gRPC also has its own tighter cap.
-func StartGRPCServer(addr string, sentry *MevSentry, sharedSem chan struct{}) (*GRPCService, error) {
+// StartGRPCServer starts BidBlockService with its own concurrency limit.
+func StartGRPCServer(addr string, sentry *MevSentry) (*GRPCService, error) {
 	lis, err := net.Listen("tcp", addr)
 	if err != nil {
 		return nil, fmt.Errorf("grpc listen on %s: %w", addr, err)
@@ -295,7 +273,7 @@ func StartGRPCServer(addr string, sentry *MevSentry, sharedSem chan struct{}) (*
 		grpc.MaxRecvMsgSize(maxGRPCMsgSize),
 		grpc.MaxSendMsgSize(maxGRPCMsgSize),
 		grpc.MaxConcurrentStreams(maxConcurrentStreams),
-		grpc.InTapHandle(admitBidBlock(grpcSem, sharedSem, requestTimeout)),
+		grpc.InTapHandle(admitBidBlock(grpcSem, requestTimeout)),
 		grpc.ChainUnaryInterceptor(recoverPanic),
 	}
 	srv := grpc.NewServer(opts...)
