@@ -13,6 +13,8 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/ethereum/go-ethereum/rpc"
+
+	"github.com/bnb-chain/bsc-mev-sentry/node"
 )
 
 // Only the read methods the sentry needs. Hand-written instead of abigen output
@@ -80,7 +82,7 @@ type Client struct {
 
 // Dial connects to rpcURL and returns a Client for the registry at contract.
 func Dial(ctx context.Context, rpcURL string, contract common.Address) (*Client, error) {
-	ec, err := ethclient.DialContext(ctx, rpcURL)
+	ec, err := node.DialValidatorRPC(ctx, rpcURL)
 	if err != nil {
 		return nil, fmt.Errorf("registry: dial %s: %w", rpcURL, err)
 	}
