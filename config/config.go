@@ -10,16 +10,34 @@ import (
 	"github.com/naoina/toml"
 
 	"github.com/bnb-chain/bsc-mev-sentry/node"
+	"github.com/bnb-chain/bsc-mev-sentry/registry"
 	"github.com/bnb-chain/bsc-mev-sentry/service"
 )
 
 type Config struct {
 	Service    service.Config
 	Validators []node.ValidatorConfig
-	Builders   []node.BuilderConfig
+	// Builders is the static allowlist. It is ignored when Registry.Enabled.
+	Builders []node.BuilderConfig
+	// Registry optionally synchronizes Builders from the on-chain registry.
+	Registry registry.Config
 
 	Debug DebugConfig
 	Log   LogConfig
+}
+
+// RegistrySources returns distinct validator RPC endpoints in configuration order.
+func (c *Config) RegistrySources() []string {
+	var urls []string
+	seen := make(map[string]bool)
+	for _, validator := range c.Validators {
+		url := validator.PrivateURL
+		if url != "" && !seen[url] {
+			urls = append(urls, url)
+			seen[url] = true
+		}
+	}
+	return urls
 }
 
 func Load(file string) *Config {
@@ -35,6 +53,12 @@ func Load(file string) *Config {
 	// Add file name to errors that have a line number.
 	if _, ok := err.(*toml.LineError); ok {
 		panic(err)
+	}
+	if err := cfg.Registry.Validate(); err != nil {
+		panic(err)
+	}
+	if cfg.Registry.Enabled && len(cfg.RegistrySources()) == 0 {
+		panic("registry: configure at least one Validators.PrivateURL")
 	}
 	return &cfg
 }
@@ -70,6 +94,7 @@ type LogConfig struct {
 }
 
 var defaultConfig = Config{
+	Registry: registry.Config{Enabled: true},
 	Debug: DebugConfig{
 		ListenAddr: ":6060",
 	},

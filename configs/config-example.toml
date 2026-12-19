@@ -4,22 +4,27 @@ RootDir = "./logs" # Directory for log files. Set to "" to write to stderr only 
 
 [Service]
 HTTPListenAddr = "localhost:8555" # The address to listen on for HTTP requests.
-RPCConcurrency = 100 # The maximum number of concurrent requests.
-RPCTimeout = "10s" # The timeout for RPC requests.
+ReportIssueListenAddr = "" # Empty uses HTTPListenAddr. Set a private address to isolate issue reporting.
+GRPCListenAddr = "" # BEP-675 BidBlockService endpoint (e.g. "localhost:50051"). Empty = disabled.
+RPCConcurrency = 100 # Maximum concurrent requests per HTTP RPC listener.
+GRPCConcurrency = 16 # Maximum concurrent gRPC BidBlock requests.
+RPCTimeout = "10s" # Total RPC timeout. gRPC uses 10s when omitted.
 
 [[Validators]]
 PrivateURL = "http://10.200.31.36:8545"
 SkipTLSVerify = false # Keep certificate verification enabled. Set true only for a trusted self-signed endpoint.
+GRPCURL = "10.200.31.36:8552" # host:port, no http://
 PublicHostName = "bsc-testnet-elbrus.bnbchain.org"
 PayAccountMode = "privateKey"
-PrivateKey = "b1fed931ad50...34796ddbee68a53cf"
+PrivateKey = "..."
 
 [[Validators]]
 PrivateURL = "http://10.200.33.92:8545"
 PublicHostName = "bsc-testnet-ararat.bnbchain.org"
 PayAccountMode = "privateKey"
-PrivateKey = "ce3f1b757384...755f66f647503"
+PrivateKey = "..."
 
+# Static builder allowlist. Ignored when [Registry] is enabled.
 [[Builders]]
 Address = "0x980A75eCd1309eA12fa2ED87A8744fBfc9b863D5" # The address of the builder.
 URL = "http://bsc-builder-1" # The public URL of the builder.
@@ -27,3 +32,16 @@ URL = "http://bsc-builder-1" # The public URL of the builder.
 [[Builders]]
 Address = "0x980A75eCd1309eA12fa2ED87A8744fBfc9b863D5"
 URL = "http://bsc-builder-2"
+
+# The sentry synchronizes the allowlist from the on-chain BuilderKeyRegistry by default.
+# Effective allowlist = registry set ∪ ExtraBuilders. Service ports open after the first
+# non-empty on-chain read. After startup, an empty list admits only ExtraBuilders. Failed reads preserve the allowlist.
+[Registry]
+Enabled = true
+# ContractAddress = "<registry-proxy-address>" # Uncomment and replace with your network's proxy address when enabled.
+PollInterval = "10m" # Minimum polling interval: 10s.
+
+# Always accepted in addition to the registry set (e.g. a validator's own builder).
+# [[Registry.ExtraBuilders]]
+# Address = "0x..."
+# URL = "http://my-builder"

@@ -2,8 +2,8 @@
 
 BSC-MEV-Sentry serves as the proxy service for BSC MEV architecture, It has the following features:
 
-1. Forward RPC requests: mev_sendBid, mev_params, mev_running, mev_bestBidGasFee to validators.
-2. Forward RPC request: mev_reportIssue to builders.
+1. Forward RPC requests: mev_sendBid, mev_params, mev_running to validators.
+2. Forward `mev_reportIssue` from validators to builders.
 3. Pay builders on behalf of validators for their bids.
 4. Monitor validators' status and health.
 
@@ -21,24 +21,29 @@ For the details of mev_params, here are some notices:
 # Usage
 
 1. `make build`
-2. `.build/sentry -config ./configs/config.toml`
+2. Configure the [on-chain builder registry](#on-chain-builder-registry).
+3. `.build/sentry -config ./configs/config.toml`
 
 ❗❗❗This is an important security notice: Please do not configure any validator's private key here. 
 Please create entirely new accounts as pay bid accounts.
 
-config-example.toml:
-```
+[Example configuration](configs/config-example.toml)
+
+```toml
 [Service]
 HTTPListenAddr = "localhost:8555" # The address to listen on for HTTP requests.
-RPCConcurrency = 100 # The maximum number of concurrent requests.
-RPCTimeout = "10s" # The timeout for RPC requests.
+ReportIssueListenAddr = "" # Empty uses HTTPListenAddr. Set a private address to isolate issue reporting.
+GRPCListenAddr = "" # Optional BidBlock gRPC endpoint. Empty = disabled.
+RPCConcurrency = 100 # Maximum concurrent requests per HTTP RPC listener.
+GRPCConcurrency = 16 # Maximum concurrent gRPC BidBlock requests.
+RPCTimeout = "10s" # Total RPC timeout. gRPC uses 10s when omitted.
 
 [[Validators]] # A list of validators to forward requests to.
 PrivateURL = "https://bsc-fuji" # The private rpc url of the validator, it can only been accessed in the local network.
-SkipTLSVerify = false # Keep certificate verification enabled. Set true only for a trusted self-signed endpoint.
+SkipTLSVerify = false # Applies to bid forwarding and registry reads for this validator only.
 PublicHostName = "bsc-fuji" # The domain name of the validator, if a request's HOST info is same with this, it will be forwarded to the validator.
 PayAccountMode = "privateKey" # The unlock mode of the pay bid account.
-PrivateKey = "59ba8068eb256d520...2bd306e1bd603fdb8c8da10e8" # The private key of the pay bid account.
+PrivateKey = "..." # The private key of the pay bid account.
 
 [[Validators]]
 PrivateURL = "https://bsc-mathwallet"
@@ -52,8 +57,9 @@ PayAccountAddress = "0x12c86Bf9...845B98F23" # The address of the pay bid accoun
 PrivateURL = "https://bsc-trustwallet"
 PublicHostName = "bsc-trustwallet"
 PayAccountMode = "privateKey" # The unlock mode of the pay account.
-PrivateKey = "59ba8068eb...d306e1bd603fdb8c8da10e8" # The private key of the pay account.
+PrivateKey = "..." # The private key of the pay account.
 
+# Registry synchronization ignores these static builder entries.
 [[Builders]]
 Address = "0x45EbEBe8...664D59c12" # The address of the builder.
 URL = "http://bsc-builder-1" # The public URL of the builder.
@@ -62,4 +68,21 @@ URL = "http://bsc-builder-1" # The public URL of the builder.
 Address = "0x980A75eC...fc9b863D5"
 URL = "http://bsc-builder-2"
 
+```
+
+Validator HTTPS connections verify certificates and hostnames by default. `SkipTLSVerify = true` permits a trusted self-signed endpoint for that validator's bid forwarding and registry reads. Each validator has its own HTTP transport; builder issue-reporting connections always verify certificates.
+
+By default, `mev_reportIssue` remains available on `HTTPListenAddr`. Set `ReportIssueListenAddr` to serve it exclusively on a loopback or private address reachable only by trusted validators. For a validator on the same host, use `127.0.0.1:8556` and set its `SentryURL` to `http://127.0.0.1:8556`.
+
+Each JSON-RPC batch can contain up to 100 calls.
+
+# On-chain builder registry
+
+Uncomment `ContractAddress` and enter the BuilderKeyRegistry proxy address for your network.
+
+```toml
+[Registry]
+Enabled = true
+# ContractAddress = "<registry-proxy-address>" # Required when enabled.
+PollInterval = "10m" # Minimum 10 seconds.
 ```

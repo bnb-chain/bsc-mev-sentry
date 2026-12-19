@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math/big"
+	"net/http"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -27,17 +28,20 @@ var PayBidTxGasUsed = uint64(25000)
 type Validator interface {
 	SendBid(context.Context, buildertypes.BidArgs, common.Address) (common.Hash, error)
 	SendBidBlock(ctx context.Context, args buildertypes.BidBlockArgs, builder common.Address, bidHash common.Hash) (common.Hash, error)
+	// SendBidBlockRLP forwards over gRPC; it returns ErrGRPCNotConfigured without GRPCURL.
+	SendBidBlockRLP(ctx context.Context, bidBlockRLP, signature []byte, builder common.Address, bidHash common.Hash) (common.Hash, error)
 	GetBidBlockPermission(ctx context.Context, builder common.Address) (*ethclient.BidBlockPermission, error)
 	MevRunning() bool
 	HasBuilder(ctx context.Context, builder common.Address) (bool, error)
-	BestBidGasFee(ctx context.Context, parentHash common.Hash) (*big.Int, error)
 	MevParams(ctx context.Context) (*buildertypes.MevParams, error)
 	BuilderFeeCeil() *big.Int
 	GeneratePayBidTx(ctx context.Context, args buildertypes.BidArgs, builder common.Address, builderFee *big.Int) (hexutil.Bytes, error)
 }
 
 type ValidatorConfig struct {
-	PrivateURL     string
+	PrivateURL string
+	// GRPCURL is the validator's BidBlockService address; empty rejects gRPC BidBlocks.
+	GRPCURL        string
 	PublicHostName string
 	// SkipTLSVerify permits self-signed HTTPS endpoints. Certificate verification is enabled by default.
 	SkipTLSVerify bool
@@ -53,15 +57,29 @@ type ValidatorConfig struct {
 	PayAccountAddress string
 }
 
+// DialValidatorRPC connects using the HTTP client assigned to this validator.
+func DialValidatorRPC(ctx context.Context, privateURL string, client *http.Client) (*ethclient.Client, error) {
+	return ethclient.DialOptions(ctx, privateURL, rpc.WithHTTPClient(client))
+}
+
 func NewValidator(config ValidatorConfig) Validator {
-	cli, err := ethclient.DialOptions(
-		context.Background(),
-		config.PrivateURL,
-		rpc.WithHTTPClient(newValidatorHTTPClient(config.SkipTLSVerify)),
-	)
+	return NewValidatorWithHTTPClient(config, NewValidatorHTTPClient(config.SkipTLSVerify))
+}
+
+// NewValidatorWithHTTPClient shares a validator's transport with its registry reader.
+func NewValidatorWithHTTPClient(config ValidatorConfig, client *http.Client) Validator {
+	cli, err := DialValidatorRPC(context.Background(), config.PrivateURL, client)
 	if err != nil {
 		log.Errorw("failed to dial validator", "url", config.PrivateURL, "err", err)
 		return nil
+	}
+
+	var grpcClient *bidBlockGRPCClient
+	if config.GRPCURL != "" {
+		if grpcClient, err = newBidBlockGRPCClient(config.GRPCURL); err != nil {
+			log.Errorw("failed to dial validator gRPC", "url", config.GRPCURL, "err", err)
+			return nil
+		}
 	}
 
 	acc, err := account.New(&account.Config{
@@ -77,6 +95,7 @@ func NewValidator(config ValidatorConfig) Validator {
 	v := &validator{
 		cfg:        config,
 		client:     cli,
+		grpc:       grpcClient,
 		scheduler:  gocron.NewScheduler(time.UTC),
 		payAccount: acc,
 	}
@@ -95,6 +114,7 @@ func NewValidator(config ValidatorConfig) Validator {
 type validator struct {
 	cfg        ValidatorConfig
 	client     *ethclient.Client
+	grpc       *bidBlockGRPCClient // nil without GRPCURL
 	payAccount account.Account
 
 	scheduler         *gocron.Scheduler
@@ -105,6 +125,7 @@ type validator struct {
 }
 
 func (n *validator) SendBid(ctx context.Context, args buildertypes.BidArgs, builder common.Address) (common.Hash, error) {
+	start := time.Now()
 	hash, err := n.client.SendBid(ctx, args)
 	if err != nil {
 		metrics.ChainError.Inc()
@@ -114,12 +135,14 @@ func (n *validator) SendBid(ctx context.Context, args buildertypes.BidArgs, buil
 			err = errors.New("timeout when send bid to validator")
 		}
 	}
-	log.Debugw("[BID RESP]", "block", args.RawBid.BlockNumber, "builder", builder, "hash", args.RawBid.Hash().TerminalString())
+	log.Debugw("[BID RESP]", "block", args.RawBid.BlockNumber, "builder", builder,
+		"hash", args.RawBid.Hash().TerminalString(), "elapsedUs", time.Since(start).Microseconds())
 
 	return hash, err
 }
 
 func (n *validator) SendBidBlock(ctx context.Context, args buildertypes.BidBlockArgs, builder common.Address, bidHash common.Hash) (common.Hash, error) {
+	start := time.Now()
 	hash, err := n.client.SendBidBlock(ctx, args)
 	if err != nil {
 		metrics.ChainError.Inc()
@@ -133,7 +156,30 @@ func (n *validator) SendBidBlock(ctx context.Context, args buildertypes.BidBlock
 			err = errors.New("timeout when send bid block to validator")
 		}
 	}
-	log.Debugw("[BID BLOCK RESP]", "block", args.BidBlock.Header.Number, "builder", builder, "bidHash", bidHash.TerminalString())
+	log.Debugw("[BID BLOCK RESP]", "block", args.BidBlock.Header.Number, "builder", builder,
+		"bidHash", bidHash.TerminalString(), "elapsedUs", time.Since(start).Microseconds())
+
+	return hash, err
+}
+
+func (n *validator) SendBidBlockRLP(ctx context.Context, bidBlockRLP, signature []byte, builder common.Address, bidHash common.Hash) (common.Hash, error) {
+	if n.grpc == nil {
+		return common.Hash{}, ErrGRPCNotConfigured
+	}
+	log.Debugw("[BID BLOCK GRPC FORWARD]", "target", n.cfg.GRPCURL, "builder", builder,
+		"bidHash", bidHash.TerminalString(), "payloadBytes", len(bidBlockRLP))
+	start := time.Now()
+	hash, err := n.grpc.SendBidBlock(ctx, bidBlockRLP, signature)
+	if err != nil {
+		metrics.ChainError.Inc()
+		log.Errorw("failed to send bid block over gRPC",
+			"builder", builder,
+			"bidHash", bidHash.TerminalString(),
+			"err", err)
+		err = fromGRPCStatus(err)
+	}
+	log.Debugw("[BID BLOCK GRPC RESP]", "builder", builder, "bidHash", bidHash.TerminalString(),
+		"payloadBytes", len(bidBlockRLP), "elapsedUs", time.Since(start).Microseconds())
 
 	return hash, err
 }
@@ -211,10 +257,6 @@ func (n *validator) refresh() {
 	if params != nil {
 		n.mevParams.Store(params)
 	}
-}
-
-func (n *validator) BestBidGasFee(ctx context.Context, parentHash common.Hash) (*big.Int, error) {
-	return n.client.BestBidGasFee(ctx, parentHash)
 }
 
 func (n *validator) MevParams(_ context.Context) (*buildertypes.MevParams, error) {

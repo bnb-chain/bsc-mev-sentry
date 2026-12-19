@@ -7,7 +7,8 @@ import (
 	"time"
 )
 
-func newValidatorHTTPClient(skipTLSVerify bool) *http.Client {
+// NewValidatorHTTPClient creates an isolated transport for one validator.
+func NewValidatorHTTPClient(skipTLSVerify bool) *http.Client {
 	dialer := &net.Dialer{
 		Timeout:   5 * time.Second,
 		KeepAlive: 60 * time.Second,
