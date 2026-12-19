@@ -50,8 +50,15 @@ func main() {
 		"validator_count", len(cfg.Validators), "builder_count", len(cfg.Builders))
 
 	validators := make(map[string]node.Validator)
+	var registrySources []registry.RPCSource
+	seenRegistryURL := make(map[string]bool)
 	for _, v := range cfg.Validators {
-		validator := node.NewValidator(v)
+		client := node.NewValidatorHTTPClient(v.SkipTLSVerify)
+		validator := node.NewValidatorWithHTTPClient(v, client)
+		if v.PrivateURL != "" && !seenRegistryURL[v.PrivateURL] {
+			registrySources = append(registrySources, registry.RPCSource{URL: v.PrivateURL, HTTPClient: client})
+			seenRegistryURL[v.PrivateURL] = true
+		}
 		if validator != nil {
 			validators[v.PublicHostName] = validator
 		}
@@ -80,7 +87,7 @@ func main() {
 	}()
 	if cfg.Registry.Enabled {
 		rpcURLs := cfg.RegistrySources()
-		reader := registry.NewFallbackReader(rpcURLs, cfg.Registry.ContractAddress)
+		reader := registry.NewFallbackReaderWithSources(registrySources, cfg.Registry.ContractAddress)
 		log.Infow("registry sync enabled",
 			"contract", cfg.Registry.ContractAddress,
 			"rpcSources", rpcURLs,

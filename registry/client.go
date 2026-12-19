@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net/http"
 	"strings"
 	"time"
 
@@ -82,7 +83,11 @@ type Client struct {
 
 // Dial connects to rpcURL and returns a Client for the registry at contract.
 func Dial(ctx context.Context, rpcURL string, contract common.Address) (*Client, error) {
-	ec, err := node.DialValidatorRPC(ctx, rpcURL)
+	return dialWithHTTPClient(ctx, rpcURL, contract, node.NewValidatorHTTPClient(false))
+}
+
+func dialWithHTTPClient(ctx context.Context, rpcURL string, contract common.Address, client *http.Client) (*Client, error) {
+	ec, err := node.DialValidatorRPC(ctx, rpcURL, client)
 	if err != nil {
 		return nil, fmt.Errorf("registry: dial %s: %w", rpcURL, err)
 	}

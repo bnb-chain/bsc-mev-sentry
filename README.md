@@ -40,6 +40,7 @@ RPCTimeout = "10s" # Total RPC timeout. gRPC uses 10s when omitted.
 
 [[Validators]] # A list of validators to forward requests to.
 PrivateURL = "https://bsc-fuji" # The private rpc url of the validator, it can only been accessed in the local network.
+SkipTLSVerify = false # Applies to bid forwarding and registry reads for this validator only.
 PublicHostName = "bsc-fuji" # The domain name of the validator, if a request's HOST info is same with this, it will be forwarded to the validator.
 PayAccountMode = "privateKey" # The unlock mode of the pay bid account.
 PrivateKey = "..." # The private key of the pay bid account.
@@ -68,6 +69,8 @@ Address = "0x980A75eC...fc9b863D5"
 URL = "http://bsc-builder-2"
 
 ```
+
+Validator HTTPS connections verify certificates and hostnames by default. `SkipTLSVerify = true` permits a trusted self-signed endpoint for that validator's bid forwarding and registry reads. Each validator has its own HTTP transport; builder issue-reporting connections always verify certificates.
 
 By default, `mev_reportIssue` remains available on `HTTPListenAddr`. Set `ReportIssueListenAddr` to serve it exclusively on a loopback or private address reachable only by trusted validators. For a validator on the same host, use `127.0.0.1:8556` and set its `SentryURL` to `http://127.0.0.1:8556`.
 

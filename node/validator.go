@@ -2,10 +2,8 @@ package node
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"math/big"
-	"net"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -25,27 +23,7 @@ import (
 	"github.com/bnb-chain/bsc-mev-sentry/metrics"
 )
 
-var (
-	PayBidTxGasUsed = uint64(25000)
-
-	dialer = &net.Dialer{
-		Timeout:   5 * time.Second,
-		KeepAlive: 60 * time.Second,
-	}
-
-	transport = &http.Transport{
-		DialContext:         dialer.DialContext,
-		MaxIdleConnsPerHost: 50,
-		MaxConnsPerHost:     50,
-		IdleConnTimeout:     90 * time.Second,
-		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true},
-	}
-
-	client = &http.Client{
-		Timeout:   5 * time.Second,
-		Transport: transport,
-	}
-)
+var PayBidTxGasUsed = uint64(25000)
 
 type Validator interface {
 	SendBid(context.Context, buildertypes.BidArgs, common.Address) (common.Hash, error)
@@ -65,6 +43,8 @@ type ValidatorConfig struct {
 	// GRPCURL is the validator's BidBlockService address; empty rejects gRPC BidBlocks.
 	GRPCURL        string
 	PublicHostName string
+	// SkipTLSVerify permits self-signed HTTPS endpoints. Certificate verification is enabled by default.
+	SkipTLSVerify bool
 
 	PayAccountMode account.Mode
 	// PrivateKey private key of sentry wallet
@@ -77,13 +57,18 @@ type ValidatorConfig struct {
 	PayAccountAddress string
 }
 
-// DialValidatorRPC connects to a validator using the shared HTTP client.
-func DialValidatorRPC(ctx context.Context, privateURL string) (*ethclient.Client, error) {
+// DialValidatorRPC connects using the HTTP client assigned to this validator.
+func DialValidatorRPC(ctx context.Context, privateURL string, client *http.Client) (*ethclient.Client, error) {
 	return ethclient.DialOptions(ctx, privateURL, rpc.WithHTTPClient(client))
 }
 
 func NewValidator(config ValidatorConfig) Validator {
-	cli, err := DialValidatorRPC(context.Background(), config.PrivateURL)
+	return NewValidatorWithHTTPClient(config, NewValidatorHTTPClient(config.SkipTLSVerify))
+}
+
+// NewValidatorWithHTTPClient shares a validator's transport with its registry reader.
+func NewValidatorWithHTTPClient(config ValidatorConfig, client *http.Client) Validator {
+	cli, err := DialValidatorRPC(context.Background(), config.PrivateURL, client)
 	if err != nil {
 		log.Errorw("failed to dial validator", "url", config.PrivateURL, "err", err)
 		return nil
