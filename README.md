@@ -75,11 +75,12 @@ Each JSON-RPC batch can contain up to 100 calls.
 
 # On-chain builder registry
 
-Uncomment `ContractAddress` and enter the BuilderKeyRegistry proxy address for your network.
+Registry sync is enabled by default. On BSC mainnet, you can omit the entire `[Registry]` section.
+On testnet or other networks, set `ContractAddress` to the BuilderKeyRegistry proxy for that network.
 
 ```toml
 [Registry]
 Enabled = true
-# ContractAddress = "<registry-proxy-address>" # Required when enabled.
+# ContractAddress = "0xeE66031cD2E7E2c22C7beA0C67f5C2504e6CDe4b" # BSC mainnet default
 PollInterval = "10m" # Minimum 10 seconds.
 ```
