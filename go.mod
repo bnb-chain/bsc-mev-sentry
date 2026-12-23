@@ -5,7 +5,6 @@ go 1.25.0
 require (
 	github.com/cockroachdb/errors v1.11.3
 	github.com/ethereum/go-ethereum v1.15.0
-	github.com/gin-gonic/contrib v0.0.0-20221130124618-7e01895a63f2
 	github.com/gin-gonic/gin v1.9.1
 	github.com/go-co-op/gocron v1.37.0
 	github.com/json-iterator/go v1.1.12

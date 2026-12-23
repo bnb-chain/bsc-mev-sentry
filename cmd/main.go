@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/cockroachdb/errors"
-	"github.com/gin-gonic/contrib/gzip"
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
@@ -192,7 +191,6 @@ func newMevHTTPHandler(handler http.Handler, concurrency int64) http.Handler {
 	app.Use(
 		ginutils.ConcurrencyLimiter(concurrency),
 		ginutils.PanicRecovery(),
-		gzip.Gzip(gzip.DefaultCompression),
 	)
 	app.POST("/", gin.WrapH(handler))
 	return app
