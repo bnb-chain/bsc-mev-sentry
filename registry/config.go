@@ -13,6 +13,9 @@ import (
 )
 
 const (
+	// MainnetContractAddress is the BuilderKeyRegistry proxy on BSC mainnet.
+	MainnetContractAddress = "0xeE66031cD2E7E2c22C7beA0C67f5C2504e6CDe4b"
+
 	DefaultPollInterval = 10 * time.Minute
 	// EmptyPollInterval bounds the wait for the first non-empty snapshot at startup.
 	EmptyPollInterval = 3 * time.Second
