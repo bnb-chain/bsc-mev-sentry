@@ -65,7 +65,7 @@ func (b *builder) dial(ctx context.Context) (*builderclient.Client, error) {
 	if b.cfg.URL == "" {
 		return nil, errBuilderEndpointUnavailable
 	}
-	cli, err := builderclient.DialOptions(ctx, b.cfg.URL, rpc.WithHTTPClient(client))
+	cli, err := builderclient.DialOptions(ctx, b.cfg.URL, rpc.WithHTTPClient(NewValidatorHTTPClient(false)))
 	if err != nil {
 		log.Warnw("failed to dial builder", "address", b.cfg.Address, "url", b.cfg.URL, "err", err)
 		return nil, err
