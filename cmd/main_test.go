@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -68,7 +69,10 @@ func TestMevReportIssueUsesConfiguredListener(t *testing.T) {
 func TestMevRPCBatchItemLimit(t *testing.T) {
 	server := newMevRPC(service.NewMevSentry(&service.Config{}, nil, nil))
 	t.Cleanup(server.Stop)
-	client := rpc.DialInProc(server)
+	httpServer := httptest.NewServer(newMevHTTPHandler(server, 1))
+	t.Cleanup(httpServer.Close)
+	client, err := rpc.DialHTTP(httpServer.URL)
+	require.NoError(t, err)
 	t.Cleanup(client.Close)
 
 	batch := make([]rpc.BatchElem, maxRPCBatchItems+1)

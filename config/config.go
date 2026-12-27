@@ -9,6 +9,8 @@ import (
 
 	"github.com/naoina/toml"
 
+	"github.com/ethereum/go-ethereum/common"
+
 	"github.com/bnb-chain/bsc-mev-sentry/node"
 	"github.com/bnb-chain/bsc-mev-sentry/registry"
 	"github.com/bnb-chain/bsc-mev-sentry/service"
@@ -94,7 +96,10 @@ type LogConfig struct {
 }
 
 var defaultConfig = Config{
-	Registry: registry.Config{Enabled: true},
+	Registry: registry.Config{
+		Enabled:         true,
+		ContractAddress: common.HexToAddress(registry.MainnetContractAddress),
+	},
 	Debug: DebugConfig{
 		ListenAddr: ":6060",
 	},
