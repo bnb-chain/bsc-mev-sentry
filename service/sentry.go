@@ -131,7 +131,11 @@ func (s *MevSentry) SendBid(ctx context.Context, args BidArgsWrapper) (bidHash c
 	gstart := time.Now()
 	payBidTx, err := validator.GeneratePayBidTx(ctx, args.BidArgs, builder, args.RawBid.BuilderFee)
 	if err != nil {
-		log.Errorw("failed to create pay bid tx", "err", node.RedactRPCError(err))
+		name := args.ValidatorHostName
+		if name == "" {
+			name = requestHost(ctx)
+		}
+		log.Errorw("failed to create pay bid tx", "err", node.RedactRPCError(err, name))
 		err = newSentryError("failed to create pay bid tx")
 		return
 	}
@@ -345,13 +349,14 @@ func bidBlockTxBytes(bb *buildertypes.BidBlock) int {
 	return n
 }
 
+func requestHost(ctx context.Context) string {
+	host, _, _ := strings.Cut(rpc.PeerInfoFromContext(ctx).HTTP.Host, ":")
+	return host
+}
+
 // validatorFromRequest resolves explicit or HTTP Host routing.
 func (s *MevSentry) validatorFromRequest(ctx context.Context, validatorHostName string) (node.Validator, error) {
-	hostname := rpc.PeerInfoFromContext(ctx).HTTP.Host
-	if strings.Contains(hostname, ":") {
-		hostname = hostname[:strings.Index(hostname, ":")]
-	}
-
+	hostname := requestHost(ctx)
 	if validatorHostName != "" {
 		log.Debugw("hostname override", "from", hostname, "to", validatorHostName)
 		hostname = validatorHostName

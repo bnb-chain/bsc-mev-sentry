@@ -76,13 +76,14 @@ func (b *BidBlockServer) SendBidBlock(ctx context.Context, req *mevpb.BidBlockRe
 	start := time.Now()
 	defer recordLatency(method, start)
 	defer timeoutCancel(&ctx, b.sentry.timeout)()
+	host := strings.TrimSpace(req.ValidatorHostName)
 	// Count the original business code before converting it to gRPC status.
 	defer func() {
 		if err != nil {
 			orig := err
 			final := toGRPCStatus(orig)
 			if status.Code(final) == codes.Internal {
-				log.Errorw("grpc send bid block failed", "err", node.RedactRPCError(orig))
+				log.Errorw("grpc send bid block failed", "err", node.RedactRPCError(orig, host))
 			}
 			err = final
 			metrics.ApiErrorCounter.WithLabelValues(method, errorCodeLabel(orig, final)).Inc()
@@ -90,7 +91,6 @@ func (b *BidBlockServer) SendBidBlock(ctx context.Context, req *mevpb.BidBlockRe
 	}()
 
 	// gRPC has no HTTP Host fallback, so routing must be explicit.
-	host := strings.TrimSpace(req.ValidatorHostName)
 	if host == "" {
 		return nil, buildertypes.NewInvalidBidError("validator_host_name is required")
 	}

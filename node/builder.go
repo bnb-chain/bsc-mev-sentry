@@ -67,7 +67,7 @@ func (b *builder) dial(ctx context.Context) (*builderclient.Client, error) {
 	}
 	cli, err := builderclient.DialOptions(ctx, b.cfg.URL, rpc.WithHTTPClient(client))
 	if err != nil {
-		log.Warnw("failed to dial builder", "address", b.cfg.Address, "err", RedactRPCError(err))
+		log.Warnw("failed to dial builder", "address", b.cfg.Address, "err", RedactRPCError(err, "builder"))
 		return nil, err
 	}
 	b.client = cli
