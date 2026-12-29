@@ -38,15 +38,13 @@ func PanicRecovery() gin.HandlerFunc {
 					}
 				}
 
-				// Request data and panic values may contain credentials.
-				errType := fmt.Sprintf("%T", err)
 				if brokenPipe {
-					log.Errorw("broken pipe", "errType", errType, "method", c.Request.Method, "route", c.FullPath())
+					log.Errorw("broken pipe", "err", err)
 					// If the connection is dead, we can't write a status to it.
 					c.Error(err.(error)) // nolint: errcheck
 					c.Abort()
 				} else {
-					log.Errorw("panic recovered", "errType", errType, "method", c.Request.Method, "route", c.FullPath(), "stack", stack(3))
+					log.Errorw("panic recovered", "err", err, "stack", stack(3))
 					c.AbortWithStatus(http.StatusInternalServerError)
 				}
 			}

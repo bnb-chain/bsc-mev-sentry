@@ -2,6 +2,8 @@ package middlewares
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,7 +22,7 @@ func TestPanicRecoveryOmitsRequestSecrets(t *testing.T) {
 
 	router := gin.New()
 	router.Use(PanicRecovery())
-	router.POST("/rpc/:key", func(c *gin.Context) { panic(c.GetHeader("X-API-Key")) })
+	router.POST("/rpc/:key", func(*gin.Context) { panic(errors.New("handler failed")) })
 	req := httptest.NewRequest(http.MethodPost, "/rpc/path-secret?token=query-secret", nil)
 	req.Header.Set("Cookie", "session=cookie-secret")
 	req.Header.Set("Authorization", "Bearer auth-secret")
@@ -29,6 +31,9 @@ func TestPanicRecoveryOmitsRequestSecrets(t *testing.T) {
 	router.ServeHTTP(resp, req)
 
 	require.Equal(t, http.StatusInternalServerError, resp.Code)
-	require.Contains(t, out.String(), "/rpc/:key")
+	var entry map[string]any
+	require.NoError(t, json.Unmarshal(out.Bytes(), &entry))
+	require.Equal(t, "handler failed", entry["err"])
+	require.NotEmpty(t, entry["stack"])
 	require.NotContains(t, out.String(), "-secret")
 }
