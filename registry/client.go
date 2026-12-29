@@ -31,7 +31,7 @@ const builderRegistryABI = `[{
   "outputs": [{"name": "", "type": "uint256"}]
 }]`
 
-// The syncer reports only the error class because the cause may contain the node URL.
+// The syncer logs URL-redacted errors and reports only the class over RPC.
 var (
 	ErrResolveBlock = errors.New("registry: resolve block tag")
 	ErrCall         = errors.New("registry: eth_call")

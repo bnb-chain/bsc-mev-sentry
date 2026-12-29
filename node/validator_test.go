@@ -3,6 +3,8 @@ package node
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"testing"
@@ -31,8 +33,19 @@ func TestValidatorDialLogsOnlyPublicHost(t *testing.T) {
 	}
 }
 
-func TestRPCErrorClassOmitsUpstreamMessages(t *testing.T) {
-	err := &url.Error{Op: "Post", URL: "https://rpc.example/secret", Err: context.DeadlineExceeded}
-	require.Equal(t, "timeout", RPCErrorClass(err))
-	require.Equal(t, "Unavailable", RPCErrorClass(status.Error(codes.Unavailable, err.Error())))
+func TestRedactRPCError(t *testing.T) {
+	for _, msg := range []string{"insufficient balance", "401 Unauthorized", "dial tcp 127.0.0.1:8545: connection refused"} {
+		require.Equal(t, msg, RedactRPCError(errors.New(msg)))
+	}
+
+	const endpoint = "https://user:password@rpc.example:8545/v1/key?token=secret#fragment"
+	err := &url.Error{Op: "Post", URL: endpoint, Err: context.DeadlineExceeded}
+	require.Equal(t, `Post "https://rpc.example": context deadline exceeded`, RedactRPCError(err))
+	require.Equal(t, endpoint, err.URL)
+
+	grpcErr := status.Error(codes.Unavailable, "dial "+endpoint+": connection refused")
+	require.Equal(t, "rpc error: code = Unavailable desc = dial https://rpc.example: connection refused", RedactRPCError(grpcErr))
+
+	wrapped := fmt.Errorf("registry: read %s: %w", endpoint, errors.New("retry wss://[::1]:8546/key failed"))
+	require.Equal(t, "registry: read https://rpc.example: retry wss://[::1] failed", RedactRPCError(wrapped))
 }

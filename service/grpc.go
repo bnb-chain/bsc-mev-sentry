@@ -82,7 +82,7 @@ func (b *BidBlockServer) SendBidBlock(ctx context.Context, req *mevpb.BidBlockRe
 			orig := err
 			final := toGRPCStatus(orig)
 			if status.Code(final) == codes.Internal {
-				log.Errorw("grpc send bid block failed", "err", node.RPCErrorClass(orig))
+				log.Errorw("grpc send bid block failed", "err", node.RedactRPCError(orig))
 			}
 			err = final
 			metrics.ApiErrorCounter.WithLabelValues(method, errorCodeLabel(orig, final)).Inc()

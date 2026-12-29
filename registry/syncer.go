@@ -100,9 +100,8 @@ func (s *Syncer) minRetry() time.Duration { return min(MinRetryInterval, s.inter
 func (s *Syncer) SyncOnce(ctx context.Context) Result {
 	snap, err := s.reader.Fetch(ctx)
 	if err != nil {
-		class := ErrorClass(err)
-		log.Warnw("registry sync failed; keeping current allowlist", "err", class)
-		s.status.RecordError(class)
+		log.Warnw("registry sync failed; keeping current allowlist", "err", node.RedactRPCError(err))
+		s.status.RecordError(ErrorClass(err))
 		return s.record(ResultError)
 	}
 
