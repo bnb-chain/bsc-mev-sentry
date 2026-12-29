@@ -12,6 +12,7 @@ RPCTimeout = "10s" # Total RPC timeout. gRPC uses 10s when omitted.
 
 [[Validators]]
 PrivateURL = "http://10.200.31.36:8545"
+SkipTLSVerify = false # Keep certificate verification enabled. Set true only for a trusted self-signed endpoint.
 GRPCURL = "10.200.31.36:8552" # host:port, no http://
 PublicHostName = "bsc-testnet-elbrus.bnbchain.org"
 PayAccountMode = "privateKey"
