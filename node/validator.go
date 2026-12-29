@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"math/big"
 	"net"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/go-co-op/gocron"
+	"google.golang.org/grpc/status"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
@@ -77,6 +79,24 @@ type ValidatorConfig struct {
 	PayAccountAddress string
 }
 
+// RPCErrorClass keeps credentials in transport errors and upstream messages out of logs.
+func RPCErrorClass(err error) string {
+	var rpcErr rpc.Error
+	var netErr net.Error
+	switch {
+	case errors.As(err, &rpcErr):
+		return fmt.Sprintf("rpc %d", rpcErr.ErrorCode())
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	case errors.As(err, &netErr) && netErr.Timeout():
+		return "timeout"
+	}
+	if st, ok := status.FromError(err); ok {
+		return st.Code().String()
+	}
+	return fmt.Sprintf("%T", err)
+}
+
 // DialValidatorRPC connects to a validator using the shared HTTP client.
 func DialValidatorRPC(ctx context.Context, privateURL string) (*ethclient.Client, error) {
 	return ethclient.DialOptions(ctx, privateURL, rpc.WithHTTPClient(client))
@@ -85,14 +105,14 @@ func DialValidatorRPC(ctx context.Context, privateURL string) (*ethclient.Client
 func NewValidator(config ValidatorConfig) Validator {
 	cli, err := DialValidatorRPC(context.Background(), config.PrivateURL)
 	if err != nil {
-		log.Errorw("failed to dial validator", "url", config.PrivateURL, "err", err)
+		log.Errorw("failed to dial validator", "validator", config.PublicHostName, "err", RPCErrorClass(err))
 		return nil
 	}
 
 	var grpcClient *bidBlockGRPCClient
 	if config.GRPCURL != "" {
 		if grpcClient, err = newBidBlockGRPCClient(config.GRPCURL); err != nil {
-			log.Errorw("failed to dial validator gRPC", "url", config.GRPCURL, "err", err)
+			log.Errorw("failed to dial validator gRPC", "validator", config.PublicHostName, "err", RPCErrorClass(err))
 			return nil
 		}
 	}
@@ -144,7 +164,7 @@ func (n *validator) SendBid(ctx context.Context, args buildertypes.BidArgs, buil
 	hash, err := n.client.SendBid(ctx, args)
 	if err != nil {
 		metrics.ChainError.Inc()
-		log.Errorw("failed to send bid", "err", err)
+		log.Errorw("failed to send bid", "err", RPCErrorClass(err))
 
 		if strings.Contains(err.Error(), "timeout") {
 			err = errors.New("timeout when send bid to validator")
@@ -165,7 +185,7 @@ func (n *validator) SendBidBlock(ctx context.Context, args buildertypes.BidBlock
 			"block", args.BidBlock.Header.Number,
 			"builder", builder,
 			"bidHash", bidHash.TerminalString(),
-			"err", err)
+			"err", RPCErrorClass(err))
 
 		if strings.Contains(err.Error(), "timeout") {
 			err = errors.New("timeout when send bid block to validator")
@@ -181,7 +201,7 @@ func (n *validator) SendBidBlockRLP(ctx context.Context, bidBlockRLP, signature 
 	if n.grpc == nil {
 		return common.Hash{}, ErrGRPCNotConfigured
 	}
-	log.Debugw("[BID BLOCK GRPC FORWARD]", "target", n.cfg.GRPCURL, "builder", builder,
+	log.Debugw("[BID BLOCK GRPC FORWARD]", "validator", n.cfg.PublicHostName, "builder", builder,
 		"bidHash", bidHash.TerminalString(), "payloadBytes", len(bidBlockRLP))
 	start := time.Now()
 	hash, err := n.grpc.SendBidBlock(ctx, bidBlockRLP, signature)
@@ -190,7 +210,7 @@ func (n *validator) SendBidBlockRLP(ctx context.Context, bidBlockRLP, signature 
 		log.Errorw("failed to send bid block over gRPC",
 			"builder", builder,
 			"bidHash", bidHash.TerminalString(),
-			"err", err)
+			"err", RPCErrorClass(err))
 		err = fromGRPCStatus(err)
 	}
 	log.Debugw("[BID BLOCK GRPC RESP]", "builder", builder, "bidHash", bidHash.TerminalString(),
@@ -203,7 +223,7 @@ func (n *validator) GetBidBlockPermission(ctx context.Context, builder common.Ad
 	result, err := n.client.GetBidBlockPermission(ctx, builder)
 	if err != nil {
 		metrics.ChainError.Inc()
-		log.Errorw("failed to get bid block permission", "err", err)
+		log.Errorw("failed to get bid block permission", "err", RPCErrorClass(err))
 
 		if strings.Contains(err.Error(), "timeout") {
 			err = errors.New("timeout when get bid block permission from validator")
@@ -220,7 +240,7 @@ func (n *validator) HasBuilder(ctx context.Context, builder common.Address) (boo
 	has, err := n.client.HasBuilder(ctx, builder)
 	if err != nil {
 		metrics.ChainError.Inc()
-		log.Errorw("failed to check if has builder", "err", err)
+		log.Errorw("failed to check if has builder", "err", RPCErrorClass(err))
 
 		if strings.Contains(err.Error(), "timeout") {
 			err = errors.New("timeout when check if has builder")
@@ -234,7 +254,7 @@ func (n *validator) refresh() {
 	chainID, err := n.client.ChainID(context.Background())
 	if err != nil {
 		metrics.ChainError.Inc()
-		log.Errorw("failed to fetch chainID", "url", n.cfg.PrivateURL, "err", err)
+		log.Errorw("failed to fetch chainID", "validator", n.cfg.PublicHostName, "err", RPCErrorClass(err))
 	}
 
 	if chainID != nil {
@@ -244,7 +264,7 @@ func (n *validator) refresh() {
 	mevRunning, err := n.client.MevRunning(context.Background())
 	if err != nil {
 		metrics.ChainError.Inc()
-		log.Errorw("failed to fetch mev running status", "url", n.cfg.PrivateURL, "err", err)
+		log.Errorw("failed to fetch mev running status", "validator", n.cfg.PublicHostName, "err", RPCErrorClass(err))
 	}
 
 	if mevRunning {
@@ -256,7 +276,7 @@ func (n *validator) refresh() {
 	balance, err := n.client.BalanceAt(context.Background(), n.payAccount.Address(), nil)
 	if err != nil {
 		metrics.ChainError.Inc()
-		log.Errorw("failed to fetch validator payAccount balance", "err", err)
+		log.Errorw("failed to fetch validator payAccount balance", "err", RPCErrorClass(err))
 	}
 
 	if balance != nil {
@@ -266,7 +286,7 @@ func (n *validator) refresh() {
 	params, err := n.client.MevParams(context.Background())
 	if err != nil {
 		metrics.ChainError.Inc()
-		log.Errorw("failed to fetch validator mev params", "err", err)
+		log.Errorw("failed to fetch validator mev params", "err", RPCErrorClass(err))
 	}
 
 	if params != nil {
@@ -308,7 +328,7 @@ func (n *validator) GeneratePayBidTx(_ context.Context, args buildertypes.BidArg
 	nonce, err := n.client.NonceAt(context.Background(), n.payAccount.Address(), nil)
 	if err != nil {
 		metrics.ChainError.Inc()
-		log.Errorw("failed to fetch validator payAccount nonce", "err", err)
+		log.Errorw("failed to fetch validator payAccount nonce", "err", RPCErrorClass(err))
 		return nil, err
 	}
 	log.Debugw("Get payAccount nonce", "block", args.RawBid.BlockNumber, "builder", builder, "hash", args.RawBid.Hash().TerminalString(), "elapsed", time.Since(start).Milliseconds())

@@ -31,8 +31,7 @@ const builderRegistryABI = `[{
   "outputs": [{"name": "", "type": "uint256"}]
 }]`
 
-// Sentinel errors classify a failed read. The syncer reports only the class through
-// mev_registryStatus; the wrapped cause (which may contain the node URL) stays in logs.
+// The syncer reports only the error class because the cause may contain the node URL.
 var (
 	ErrResolveBlock = errors.New("registry: resolve block tag")
 	ErrCall         = errors.New("registry: eth_call")

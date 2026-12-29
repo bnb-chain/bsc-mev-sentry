@@ -131,7 +131,7 @@ func (s *MevSentry) SendBid(ctx context.Context, args BidArgsWrapper) (bidHash c
 	gstart := time.Now()
 	payBidTx, err := validator.GeneratePayBidTx(ctx, args.BidArgs, builder, args.RawBid.BuilderFee)
 	if err != nil {
-		log.Errorw("failed to create pay bid tx", "err", err)
+		log.Errorw("failed to create pay bid tx", "err", node.RPCErrorClass(err))
 		err = newSentryError("failed to create pay bid tx")
 		return
 	}
@@ -327,7 +327,7 @@ func (r *IssueReporter) ReportIssue(ctx context.Context, issue buildertypes.BidI
 		return
 	}
 
-	log.Debugw("report issue", "builder", builder, "issue", issue)
+	log.Debugw("report issue", "builder", issue.Builder, "issue", issue)
 
 	err = builder.ReportIssue(ctx, issue)
 	return
