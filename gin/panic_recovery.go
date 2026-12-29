@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/http/httputil"
 	"os"
 	"runtime"
 	"strings"
@@ -39,27 +38,13 @@ func PanicRecovery() gin.HandlerFunc {
 					}
 				}
 
-				stack := stack(3)
-				httpRequest, _ := httputil.DumpRequest(c.Request, false)
-				headers := strings.Split(string(httpRequest), "\r\n")
-				for idx, header := range headers {
-					current := strings.Split(header, ":")
-					if current[0] == "Authorization" {
-						headers[idx] = current[0] + ": *"
-					}
-				}
-				headersToStr := strings.Join(headers, "\r\n")
 				if brokenPipe {
-					log.Errorw("broken pipe", "err", err, "headers", headersToStr)
-				} else {
-					log.Errorw("panic recovered", "err", err, "headers", headersToStr, "stack", stack)
-				}
-
-				if brokenPipe {
+					log.Errorw("broken pipe", "err", err)
 					// If the connection is dead, we can't write a status to it.
 					c.Error(err.(error)) // nolint: errcheck
 					c.Abort()
 				} else {
+					log.Errorw("panic recovered", "err", err, "stack", stack(3))
 					c.AbortWithStatus(http.StatusInternalServerError)
 				}
 			}
