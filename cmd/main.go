@@ -89,7 +89,7 @@ func main() {
 		reader := registry.NewFallbackReaderWithSources(registrySources, cfg.Registry.ContractAddress)
 		log.Infow("registry sync enabled",
 			"contract", cfg.Registry.ContractAddress,
-			"rpcSources", rpcURLs,
+			"rpcSourceCount", len(rpcURLs),
 			"pollInterval", cfg.Registry.EffectivePollInterval().String(),
 			"extra", len(cfg.Registry.ExtraBuilders))
 		syncer := registry.NewSyncer(&cfg.Registry, reader, builderSet, registryState)
