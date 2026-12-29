@@ -101,7 +101,7 @@ var defaultConfig = Config{
 		ContractAddress: common.HexToAddress(registry.MainnetContractAddress),
 	},
 	Debug: DebugConfig{
-		ListenAddr: ":6060",
+		ListenAddr: "127.0.0.1:6060",
 	},
 	Log: LogConfig{
 		RootDir: "./logs",

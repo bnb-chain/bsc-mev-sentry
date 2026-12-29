@@ -30,6 +30,9 @@ Please create entirely new accounts as pay bid accounts.
 [Example configuration](configs/config-example.toml)
 
 ```toml
+[Debug]
+ListenAddr = "127.0.0.1:6060" # Keep pprof and metrics loopback-only unless access is otherwise protected.
+
 [Service]
 HTTPListenAddr = "localhost:8555" # The address to listen on for HTTP requests.
 ReportIssueListenAddr = "" # Empty uses HTTPListenAddr. Set a private address to isolate issue reporting.

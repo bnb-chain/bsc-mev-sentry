@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -43,4 +44,16 @@ ContractAddress = "0x0000000000000000000000000000000000000001"
 	require.PanicsWithValue(t, "registry: configure at least one Validators.PrivateURL", func() { Load(path) })
 	require.NoError(t, os.WriteFile(path, []byte("[Registry]\nEnabled = false\n"), 0600))
 	require.False(t, Load(path).Registry.Enabled)
+}
+
+func TestDefaultDebugListenAddrIsLoopback(t *testing.T) {
+	host, _, err := net.SplitHostPort(defaultConfig.Debug.ListenAddr)
+	if err != nil {
+		t.Fatalf("invalid default debug listen address: %v", err)
+	}
+
+	ip := net.ParseIP(host)
+	if ip == nil || !ip.IsLoopback() {
+		t.Fatalf("default debug listener must use a loopback address, got %q", host)
+	}
 }
